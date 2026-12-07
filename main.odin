@@ -1,22 +1,22 @@
 package hello
 
-import      "base:runtime"
+import       "base:runtime"
 
-import vmem "core:mem/virtual"
-import      "core:os"
-import      "core:fmt"
-import      "core:strings"
-import      "core:time"
-import      "core:c"
-import      "core:log"
+import vmem  "core:mem/virtual"
+import       "core:strings"
+import       "core:time"
+import       "core:c"
+import       "core:log"
 
 import rl    "vendor:raylib"
 import stbsp "vendor:stb/sprintf"
 
-WINDOW_WIDTH :: 800;
-WINDOW_HEIGHT :: 600;
-PADDING :: 5;
-FONT_SIZE :: 16;
+WINDOW_WIDTH  :: 800
+WINDOW_HEIGHT :: 600
+PADDING       :: 5
+FONT_SIZE     :: 16
+WINDOW_TITLE  :: "Hello Raylib"
+TARGET_FPS    :: 60
 
 g_ctx: runtime.Context
 
@@ -27,61 +27,7 @@ FileEntry :: struct {
 	modified: time.Time,
 }
 
-load_files :: proc() -> [dynamic]FileEntry {
-	log.debug("Loading files from \"/Users/piotrlosiniecki\"")
-
-	f, open_err := os.open("/Users/piotrlosiniecki")
-	if open_err != nil {
-		fmt.eprintfln("Could not open directory for reading: %v", open_err)
-		os.exit(1)
-	}
-	defer os.close(f)
-
-	entries, read_err := os.read_all_directory(f, context.allocator)
-	defer delete(entries)
-
-	file_entries: [dynamic]FileEntry
-
-	for entry, index in entries {
-		// fmt.println("name: \"", entry.name, "\"", sep="")
-
-		if entry.type == os.File_Type.Regular {
-			new_entry : = FileEntry{}
-
-			// skip hidden files
-			if strings.starts_with(entry.name, ".") {
-				continue
-			}
-
-			new_entry.name = entry.name
-			new_entry.is_file = true
-			new_entry.size = entry.size
-			new_entry.modified = entry.modification_time
-
-			append(&file_entries, new_entry)
-
-			
-		} else if entry.type == os.File_Type.Directory {
-			new_entry : = FileEntry{}
-
-			// skip hidden directories
-			if strings.starts_with(entry.name, ".") {
-				continue
-			}
-
-			new_entry.name = entry.name
-			new_entry.is_file = false
-			new_entry.size = entry.size
-			new_entry.modified = entry.modification_time
-
-			append(&file_entries, new_entry)
-		}
-	}
-
-	return file_entries
-}
-
-rl_trace_log_callback :: proc "c" (rl_level: rl.TraceLogLevel, message: cstring, args: ^c.va_list) {
+raylib_logger :: proc "c" (rl_level: rl.TraceLogLevel, message: cstring, args: ^c.va_list) {
 	context = g_ctx
 
 	logger := log.create_console_logger(context.logger.lowest_level, log.Options{.Level, .Terminal_Color, .Date, .Time})
@@ -105,49 +51,73 @@ rl_trace_log_callback :: proc "c" (rl_level: rl.TraceLogLevel, message: cstring,
 	buf: [1024]byte
 	log_len := stbsp.vsnprintf(raw_data(buf[:]), i32(len(buf)), message, args)
 
-	logger.procedure(logger.data, level, string(buf[:log_len]), logger.options)
+	log_message := string(buf[:log_len])
+	with_prefix := strings.concatenate({ "[RAYLIB] ", log_message })
+
+	logger.procedure(logger.data, level, with_prefix, logger.options)
+}
+
+
+
+setup_raylib_and_open_window :: proc() {
+	log.debug("Setting up Raylib")
+
+	rl.SetTraceLogLevel(.ALL)
+	rl.SetTraceLogCallback(raylib_logger)
+	rl.SetConfigFlags(rl.ConfigFlags{.VSYNC_HINT, .WINDOW_HIGHDPI})
+	rl.InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE)
+	rl.SetTargetFPS(TARGET_FPS)
 }
 
 print_fps_in_window_title :: proc() {
+	log.debug("Printing FPS in window title")
+	
 	fps := rl.GetFPS()
-	frame_time_ms := rl.GetFrameTime() * 1000;
-	fpsText := rl.TextFormat("Hello Raylib - FPS: %d - %.2f ms", fps, frame_time_ms);
+	frame_time_ms := rl.GetFrameTime() * 1000
+	fpsText := rl.TextFormat("%s - FPS: %d - %.2f ms", WINDOW_TITLE, fps, frame_time_ms)
 
-	rl.SetWindowTitle(fpsText);
+	rl.SetWindowTitle(fpsText)
+}
+
+clear_bg_and_render_window_border :: proc() {
+	log.debug("Clearing background and rendering window border")
+
+	rl.ClearBackground(rl.BLACK)
+	window_border := rl.Rectangle{ 0, 0, WINDOW_WIDTH, WINDOW_HEIGHT }
+	rl.DrawRectangleRoundedLinesEx(window_border, 0.05, 10, PADDING, rl.WHITE)
 }
 
 main :: proc() {
+	// For now use a growing arena for memory allocation
 	arena: vmem.Arena
 	arena_err := vmem.arena_init_growing(&arena)
 	ensure(arena_err == nil)
+	defer vmem.arena_destroy(&arena)
 	arena_alloc := vmem.arena_allocator(&arena)
 	context.allocator = arena_alloc
 
+	// setup logger
 	context.logger = log.create_console_logger()
-	context.logger.lowest_level = .Debug
+	context.logger.lowest_level = .Info
 
+	// save context to global variable for raylib logger
 	g_ctx = context
 
 	files := load_files()
 
-	rl.SetTraceLogLevel(.ALL)
-	rl.SetTraceLogCallback(rl_trace_log_callback)
-
-	rl.SetConfigFlags(rl.ConfigFlags{.VSYNC_HINT, .WINDOW_HIGHDPI})
-	rl.InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Hello Raylib!")
+	setup_raylib_and_open_window()
 	defer rl.CloseWindow()
 
-	rl.SetTargetFPS(60);
-
+	// UI state
 	show_message_box := false
 
+	// Main loop
 	for !rl.WindowShouldClose() {
 		rl.BeginDrawing()
 		defer rl.EndDrawing()
 
 		print_fps_in_window_title()
-
-		rl.ClearBackground(rl.BLACK)
+		clear_bg_and_render_window_border()
 
 		y : c.int = 0
 		for record in files {
@@ -157,9 +127,6 @@ main :: proc() {
 			rl.DrawText(c_name, 2 * PADDING, y_pos, FONT_SIZE, rl.WHITE)
 			y += 1
 		}
-
-		window_border := rl.Rectangle{ 0, 0, WINDOW_WIDTH, WINDOW_HEIGHT }
-		rl.DrawRectangleRoundedLinesEx(window_border, 0.05, 10, PADDING, rl.WHITE);
 
 		if rl.GuiButton(
 				{
@@ -178,15 +145,18 @@ main :: proc() {
 			rl.GuiMessageBox(
 				{ 85, 70, 250, 100 },
 				"#191#Message Box",
-				"Hi! This is a message!", "Nice;Cool", &btn_active
+				"Hi! This is a message!", "Ok;Cancel", &btn_active
 			)
 
 			if btn_active >= 0 {
 				show_message_box = false
-				fmt.println("Button", btn_active, "clicked")
+
+				switch btn_active {
+					case 0: log.debug("X clicked")
+					case 1: log.debug("Ok clicked")
+					case 2: log.debug("Cancel clicked")
+				}
 			}
 		}
 	}
-
-	vmem.arena_destroy(&arena)
 }
