@@ -34,9 +34,6 @@ _main :: proc() {
 	app_config_init()
 	defer app_config_destroy()
 
-	config_file_watch := watch_config_file()
-	defer fsw.destroy(config_file_watch)
-
 	files := load_home_directory()
 	defer if TRACK_MEMORY {
 		destroy_files(files)
@@ -91,12 +88,21 @@ _main :: proc() {
 		})
 	}
 
-	// TODO: remove TOPMOST for release builds
-	rl.SetConfigFlags(rl.ConfigFlags{.VSYNC_HINT, .WINDOW_HIGHDPI, .WINDOW_RESIZABLE, .WINDOW_TOPMOST})
-
 	w_w := global_app_config.window_width
 	w_h := global_app_config.window_height
 	w_title := strings.clone_to_cstring(global_app_config.window_title)
+	w_max := global_app_config.is_maximized
+
+	// TODO: remove WINDOW_TOPMOST for release builds
+
+	flags := rl.ConfigFlags{.VSYNC_HINT, .WINDOW_HIGHDPI, .WINDOW_RESIZABLE, .WINDOW_TOPMOST}
+
+	if (w_max) {
+		flags = flags | rl.ConfigFlags{.WINDOW_MAXIMIZED}
+	}
+
+	rl.SetConfigFlags(flags)
+	
 	defer delete(w_title)
 	target_fps := global_app_config.target_fps
 
@@ -104,6 +110,14 @@ _main :: proc() {
 
 	rl.SetTargetFPS(target_fps)
 	defer rl.CloseWindow()
+
+	config_file_watch := watch_config_file()
+	defer {
+		fsw.destroy(config_file_watch)
+		// save application when closing app, after main loop exits
+		// and config file watcher is destroyed
+		defer save_app_config()
+	}
 
 	for !rl.WindowShouldClose() {
 		// TODO: move to mainLoop
@@ -121,20 +135,20 @@ _main :: proc() {
 			rl.SetTargetFPS(global_app_config.target_fps)
 		}
 
-
-
-
 		if (rl.IsWindowResized()) {
 			global_app_config.window_width  = rl.GetScreenWidth()
 			global_app_config.window_height = rl.GetScreenHeight()
-			save_app_config()
 		}
 
-		if(rl.IsKeyPressed(rl.KeyboardKey.F)) {
+		if rl.IsKeyPressed(rl.KeyboardKey.F) {
 			if rl.IsWindowMaximized() {
 				rl.RestoreWindow()
+
+				global_app_config.is_maximized = false
 			} else {
 				rl.MaximizeWindow()
+
+				global_app_config.is_maximized = true
 			}
 		}
 

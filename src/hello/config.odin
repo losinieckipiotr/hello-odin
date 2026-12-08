@@ -19,6 +19,7 @@ CONFIG_FILE_NAME :: "config.json"
 App_Config :: struct {
 	window_width: i32,
 	window_height: i32,
+	is_maximized: bool,
 	window_title: string,
 	target_fps: i32,
 	padding: i32,
@@ -61,14 +62,13 @@ save_app_config :: proc() {
 
 app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 	tmp := App_Config{}
-
-	s : ^App_Config
+	cfg : ^App_Config
 
 	if app_config_ptr == nil {
 		tmp = load_app_config()
-		s = &tmp
+		cfg = &tmp
 	} else {
-		s = app_config_ptr
+		cfg = app_config_ptr
 	}
 
 	def_int :: proc(val: i32, def: i32) -> i32 {
@@ -79,17 +79,24 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 		return len(val) == 0 ? strings.clone(def) : val
 	}
 
-	g := &global_app_config
+	def_bool :: proc(val: bool, def: bool) -> bool {
+		return val == false ? def : val
+	}
 
-	g.window_width =  def_int(s.window_width, DEFAULT_WINDOW_WIDTH)
-	g.window_height = def_int(s.window_height, DEFAULT_WINDOW_HEIGHT)
+	global_cfg := &global_app_config
+
+	global_cfg.window_width =  def_int(cfg.window_width, DEFAULT_WINDOW_WIDTH)
+	global_cfg.window_height = def_int(cfg.window_height, DEFAULT_WINDOW_HEIGHT)
+
+	global_cfg.is_maximized =  def_bool(cfg.is_maximized, false)
 
 	// string to clean up later
-	g.window_title =  def_str(s.window_title, DEFAULT_WINDOW_TITLE)
+	global_cfg.window_title =  def_str(cfg.window_title, DEFAULT_WINDOW_TITLE)
 
-	g.target_fps =    def_int(s.target_fps, DEFAULT_TARGET_FPS)
-	g.padding =       def_int(s.padding, DEFAULT_PADDING)
-	g.font_size =     def_int(s.font_size, DEFAULT_FONT_SIZE)
+	global_cfg.target_fps =    def_int(cfg.target_fps, DEFAULT_TARGET_FPS)
+	global_cfg.padding =       def_int(cfg.padding, DEFAULT_PADDING)
+	global_cfg.font_size =     def_int(cfg.font_size, DEFAULT_FONT_SIZE)
+	
 }
 
 app_config_destroy :: proc() {
@@ -113,6 +120,9 @@ watch_config_file :: proc() -> fsw.Watcher_File {
 
 reload_app_config :: proc() {
 	app_config_destroy()
-	s := load_app_config()
-	app_config_init(&s)
+	config := load_app_config()
+
+	log.debug(config)
+
+	app_config_init(&config)
 }
