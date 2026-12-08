@@ -10,26 +10,23 @@ import rl "vendor:raylib"
 show_message_box := false
 
 print_fps_in_window_title :: proc() {
-	log.debug("Printing FPS in window title")
-	
 	fps := rl.GetFPS()
 	frame_time_ms := rl.GetFrameTime() * 1000
-	fpsText := rl.TextFormat("%s - FPS: %d - %.2f ms", WINDOW_TITLE, fps, frame_time_ms)
+	fpsText := rl.TextFormat(
+    "%s - FPS: %d - %.2f ms",
+    WINDOW_TITLE, fps, frame_time_ms
+  )
 
 	rl.SetWindowTitle(fpsText)
 }
 
 clear_bg_and_render_window_border :: proc() {
-	log.debug("Clearing background and rendering window border")
-
 	rl.ClearBackground(rl.BLACK)
 	window_border := rl.Rectangle{ 0, 0, WINDOW_WIDTH, WINDOW_HEIGHT }
 	rl.DrawRectangleRoundedLinesEx(window_border, 0.05, 10, PADDING, rl.WHITE)
 }
 
 mainLoop :: proc(files: [dynamic]FileEntry) {
-  log.debug("Main loop start")
-
   rl.BeginDrawing()
   defer rl.EndDrawing()
 

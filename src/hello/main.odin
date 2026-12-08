@@ -9,7 +9,6 @@ import       "core:strings"
 import       "core:c"
 import       "core:log"
 
-
 import rl    "vendor:raylib"
 import stbsp "vendor:stb/sprintf"
 
@@ -28,7 +27,7 @@ _main :: proc() {
 	// setup logger
 	context.logger = log.create_console_logger()
 	defer log.destroy_console_logger(context.logger)
-	context.logger.lowest_level = .Info
+	context.logger.lowest_level = .Debug
 
 	// save context to global variable for raylib logger
 	g_ctx = context
@@ -40,10 +39,17 @@ _main :: proc() {
 
 	// setup Raylib and open window
 	rl.SetTraceLogLevel(.ALL)
-	rl.SetTraceLogCallback(proc "c" (rl_level: rl.TraceLogLevel, message: cstring, args: ^c.va_list) {
+	rl.SetTraceLogCallback(proc "c" (
+		rl_level: rl.TraceLogLevel,
+		message: cstring,
+		args: ^c.va_list
+	) {
 		context = g_ctx
 
-		logger := log.create_console_logger(context.logger.lowest_level, log.Options{.Level, .Terminal_Color, .Date, .Time})
+		logger := log.create_console_logger(
+			context.logger.lowest_level,
+			log.Options{.Level, .Terminal_Color, .Date, .Time}
+		)
 		defer log.destroy_console_logger(logger)
 
 		level: log.Level
@@ -67,7 +73,7 @@ _main :: proc() {
 
 		log_message := string(buf[:log_len])
 		with_prefix := strings.concatenate({ "[RAYLIB] ", log_message })
-		defer free(raw_data(with_prefix))
+		defer delete(with_prefix)
 
 		logger.procedure(logger.data, level, with_prefix, logger.options)
 	})

@@ -14,9 +14,9 @@ FileEntry :: struct {
 
 destroy_files :: proc(files: [dynamic]FileEntry) {
 	for file in files {
-		free(raw_data(file.name))
+		delete(file.name)
 	}
-	free(raw_data(files))
+	delete(files)
 }
 
 load_home_directory :: proc() -> [dynamic]FileEntry {
@@ -35,7 +35,7 @@ load_home_directory :: proc() -> [dynamic]FileEntry {
 	read_err: os.Error
 	entries, read_err = os.read_all_directory(f, context.allocator)
 
-	file_entries: [dynamic]FileEntry
+	file_entries := make([dynamic]FileEntry)
 
 	for entry, index in entries {
 
