@@ -12,9 +12,13 @@ show_message_box := false
 print_fps_in_window_title :: proc() {
 	fps := rl.GetFPS()
 	frame_time_ms := rl.GetFrameTime() * 1000
+
+  window_title := strings.clone_to_cstring(global_app_style.window_title)
+  defer delete(window_title)
+
 	fpsText := rl.TextFormat(
     "%s - FPS: %d - %.2f ms",
-    WINDOW_TITLE, fps, frame_time_ms
+    window_title, fps, frame_time_ms
   )
 
 	rl.SetWindowTitle(fpsText)
@@ -22,8 +26,14 @@ print_fps_in_window_title :: proc() {
 
 clear_bg_and_render_window_border :: proc() {
 	rl.ClearBackground(rl.BLACK)
-	window_border := rl.Rectangle{ 0, 0, WINDOW_WIDTH, WINDOW_HEIGHT }
-	rl.DrawRectangleRoundedLinesEx(window_border, 0.05, 10, PADDING, rl.WHITE)
+
+  window_width := global_app_style.window_width
+  window_height := global_app_style.window_height
+  window_padding := global_app_style.padding
+
+  window_border := rl.Rectangle{ 0, 0, f32(window_width), f32(window_height) }
+
+	rl.DrawRectangleRoundedLinesEx(window_border, 0.05, 10, f32(window_padding), rl.WHITE)
 }
 
 mainLoop :: proc(files: [dynamic]FileEntry) {
@@ -35,20 +45,24 @@ mainLoop :: proc(files: [dynamic]FileEntry) {
 
   y : c.int = 0
 
+  padding := global_app_style.padding
+  font_size := global_app_style.font_size
+  window_width := global_app_style.window_width
+  window_height := global_app_style.window_height
+
   for record in files {
-    y_pos := PADDING + y * FONT_SIZE
-    // c_name := strings.clone_to_cstring(record.name, context.allocator)
+    y_pos := padding + y * font_size
 
     c_name := rl.TextFormat("%s", record.name)
 
-    rl.DrawText(c_name, 2 * PADDING, y_pos, FONT_SIZE, rl.WHITE)
+    rl.DrawText(c_name, 2 * padding, y_pos, font_size, rl.WHITE)
     y += 1
   }
 
   if rl.GuiButton(
       {
-        WINDOW_WIDTH - ( 2 * PADDING) - 120,
-        WINDOW_HEIGHT - (2* PADDING) - 30,
+        f32(window_width -  (2 * padding) - 120),
+        f32(window_height - (2 * padding) - 30),
         120,
         30
       },

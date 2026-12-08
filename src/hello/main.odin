@@ -12,16 +12,13 @@ import       "core:log"
 import rl    "vendor:raylib"
 import stbsp "vendor:stb/sprintf"
 
+import fsw "../../vendor/odin-fsw"
+
 TRACK_MEMORY :: true
 
-WINDOW_WIDTH  :: 800
-WINDOW_HEIGHT :: 600
-WINDOW_TITLE  :: "Hello Raylib"
-TARGET_FPS    :: 60
-PADDING       :: 5
-FONT_SIZE     :: 16
-
-g_ctx: runtime.Context
+when ODIN_OPTIMIZATION_MODE != .Speed {
+	global_context: runtime.Context
+}
 
 _main :: proc() {
 	// Logger setup
@@ -34,8 +31,11 @@ _main :: proc() {
 		context.logger.lowest_level = .Debug
 	}
 
-	// save context to global variable for raylib logger
-	g_ctx = context
+	app_style_init()
+	defer app_style_destory()
+
+	style_file_watch := watch_style_file()
+	defer fsw.destroy(style_file_watch)
 
 	files := load_home_directory()
 	defer if TRACK_MEMORY {
@@ -47,12 +47,16 @@ _main :: proc() {
 		rl.SetTraceLogLevel(.NONE)
 	} else {
 		rl.SetTraceLogLevel(.ALL)
+
+		// save context to global variable for raylib logger
+		global_context = context
+
 		rl.SetTraceLogCallback(proc "c" (
 			rl_level: rl.TraceLogLevel,
 			message: cstring,
 			args: ^c.va_list
 		) {
-			context = g_ctx
+			context = global_context
 
 			logger := log.create_console_logger(
 				context.logger.lowest_level,
@@ -86,13 +90,46 @@ _main :: proc() {
 			logger.procedure(logger.data, level, with_prefix, logger.options)
 		})
 	}
-	rl.SetConfigFlags(rl.ConfigFlags{.VSYNC_HINT, .WINDOW_HIGHDPI})
-	rl.InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE)
-	rl.SetTargetFPS(TARGET_FPS)
+
+	rl.SetConfigFlags(rl.ConfigFlags{.VSYNC_HINT, .WINDOW_HIGHDPI, .WINDOW_RESIZABLE})
+
+	w_w := global_app_style.window_width
+	w_h := global_app_style.window_height
+	w_title := strings.clone_to_cstring(global_app_style.window_title)
+	defer delete(w_title)
+	target_fps := global_app_style.target_fps
+
+	rl.InitWindow(w_w, w_h, w_title)
+
+	rl.SetTargetFPS(target_fps)
 	defer rl.CloseWindow()
 
 	for !rl.WindowShouldClose() {
+		// TODO: move to mainLoop
+		// TODO: set temp_allocator as default context allocator?
+		events := fsw.get_events(&style_file_watch, context.temp_allocator)
+
+		for event in events {
+			log.debug("File event:", event.kind, event.path)
+
+			reload_app_style()
+			w_w := global_app_style.window_width
+			w_h := global_app_style.window_height
+
+			rl.SetWindowSize(w_w, w_h)
+			rl.SetTargetFPS(global_app_style.target_fps)
+		}
+
+		if (rl.IsWindowResized()) {
+			global_app_style.window_width = rl.GetScreenWidth()
+			global_app_style.window_height = rl.GetScreenHeight()
+
+			save_app_style()
+		}
+
 		mainLoop(files)
+
+		free_all(context.temp_allocator)
 	}
 }
 

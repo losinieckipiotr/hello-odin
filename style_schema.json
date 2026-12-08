@@ -1,0 +1,38 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"type": "object",
+	"properties": {
+		"window_width": {
+      "type": "integer",
+      "description": "Window width in pixels"
+    },
+    "window_height": {
+      "type": "integer",
+      "description": "Window height in pixels"
+    },
+		"window_title": {
+  			"type": "string",
+  			"description": "Prefix of window title"
+		},
+		"target_fps": {
+			"type": "integer",
+			"description": "Target frames per second for the application"
+		},
+		"padding": {
+			"type": "integer",
+			"description": "Padding around UI elements"
+		},
+		"font_size": {
+			"type": "integer",
+			"description": "Font size for text elements"
+		}
+	},
+	"required": [
+		"window_width",
+		"window_height",
+		"window_title",
+		"target_fps",
+		"padding",
+		"font_size"
+	]
+}

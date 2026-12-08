@@ -1,0 +1,3 @@
+[submodule "vendor/odin-fsw"]
+	path = vendor/odin-fsw
+	url = https://github.com/thetarnav/odin-fsw.git
