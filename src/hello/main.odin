@@ -24,10 +24,15 @@ FONT_SIZE     :: 16
 g_ctx: runtime.Context
 
 _main :: proc() {
-	// setup logger
+	// Logger setup
 	context.logger = log.create_console_logger()
 	defer log.destroy_console_logger(context.logger)
-	context.logger.lowest_level = .Debug
+
+	when ODIN_OPTIMIZATION_MODE == .Speed {
+		context.logger.lowest_level = .Fatal
+	} else {
+		context.logger.lowest_level = .Debug
+	}
 
 	// save context to global variable for raylib logger
 	g_ctx = context
@@ -37,46 +42,50 @@ _main :: proc() {
 		destroy_files(files)
 	}
 
-	// setup Raylib and open window
-	rl.SetTraceLogLevel(.ALL)
-	rl.SetTraceLogCallback(proc "c" (
-		rl_level: rl.TraceLogLevel,
-		message: cstring,
-		args: ^c.va_list
-	) {
-		context = g_ctx
+	// Raylib setup and opening window
+	when ODIN_OPTIMIZATION_MODE == .Speed {
+		rl.SetTraceLogLevel(.NONE)
+	} else {
+		rl.SetTraceLogLevel(.ALL)
+		rl.SetTraceLogCallback(proc "c" (
+			rl_level: rl.TraceLogLevel,
+			message: cstring,
+			args: ^c.va_list
+		) {
+			context = g_ctx
 
-		logger := log.create_console_logger(
-			context.logger.lowest_level,
-			log.Options{.Level, .Terminal_Color, .Date, .Time}
-		)
-		defer log.destroy_console_logger(logger)
+			logger := log.create_console_logger(
+				context.logger.lowest_level,
+				log.Options{.Level, .Terminal_Color, .Date, .Time}
+			)
+			defer log.destroy_console_logger(logger)
 
-		level: log.Level
+			level: log.Level
 
-		switch rl_level {
-			case .TRACE, .DEBUG: level = .Debug
-			case .INFO:          level = .Info
-			case .WARNING:       level = .Warning
-			case .ERROR:         level = .Error
-			case .FATAL:         level = .Fatal
-			case .ALL, .NONE:    fallthrough
-			case:                log.panicf("unexpected log level %v", rl_level)
-		}
+			switch rl_level {
+				case .TRACE, .DEBUG: level = .Debug
+				case .INFO:          level = .Info
+				case .WARNING:       level = .Warning
+				case .ERROR:         level = .Error
+				case .FATAL:         level = .Fatal
+				case .ALL, .NONE:    fallthrough
+				case:                log.panicf("unexpected log level %v", rl_level)
+			}
 
-		if level < logger.lowest_level {
-			return
-		}
+			if level < logger.lowest_level {
+				return
+			}
 
-		buf: [1024]byte
-		log_len := stbsp.vsnprintf(raw_data(buf[:]), i32(len(buf)), message, args)
+			buf: [1024]byte
+			log_len := stbsp.vsnprintf(raw_data(buf[:]), i32(len(buf)), message, args)
 
-		log_message := string(buf[:log_len])
-		with_prefix := strings.concatenate({ "[RAYLIB] ", log_message })
-		defer delete(with_prefix)
+			log_message := string(buf[:log_len])
+			with_prefix := strings.concatenate({ "[RAYLIB] ", log_message })
+			defer delete(with_prefix)
 
-		logger.procedure(logger.data, level, with_prefix, logger.options)
-	})
+			logger.procedure(logger.data, level, with_prefix, logger.options)
+		})
+	}
 	rl.SetConfigFlags(rl.ConfigFlags{.VSYNC_HINT, .WINDOW_HIGHDPI})
 	rl.InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE)
 	rl.SetTargetFPS(TARGET_FPS)
