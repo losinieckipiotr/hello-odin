@@ -31,11 +31,11 @@ _main :: proc() {
 		context.logger.lowest_level = .Debug
 	}
 
-	app_style_init()
-	defer app_style_destory()
+	app_config_init()
+	defer app_config_destroy()
 
-	style_file_watch := watch_style_file()
-	defer fsw.destroy(style_file_watch)
+	config_file_watch := watch_config_file()
+	defer fsw.destroy(config_file_watch)
 
 	files := load_home_directory()
 	defer if TRACK_MEMORY {
@@ -91,13 +91,14 @@ _main :: proc() {
 		})
 	}
 
-	rl.SetConfigFlags(rl.ConfigFlags{.VSYNC_HINT, .WINDOW_HIGHDPI, .WINDOW_RESIZABLE})
+	// TODO: remove TOPMOST for release builds
+	rl.SetConfigFlags(rl.ConfigFlags{.VSYNC_HINT, .WINDOW_HIGHDPI, .WINDOW_RESIZABLE, .WINDOW_TOPMOST})
 
-	w_w := global_app_style.window_width
-	w_h := global_app_style.window_height
-	w_title := strings.clone_to_cstring(global_app_style.window_title)
+	w_w := global_app_config.window_width
+	w_h := global_app_config.window_height
+	w_title := strings.clone_to_cstring(global_app_config.window_title)
 	defer delete(w_title)
-	target_fps := global_app_style.target_fps
+	target_fps := global_app_config.target_fps
 
 	rl.InitWindow(w_w, w_h, w_title)
 
@@ -107,24 +108,34 @@ _main :: proc() {
 	for !rl.WindowShouldClose() {
 		// TODO: move to mainLoop
 		// TODO: set temp_allocator as default context allocator?
-		events := fsw.get_events(&style_file_watch, context.temp_allocator)
+		events := fsw.get_events(&config_file_watch, context.temp_allocator)
 
 		for event in events {
 			log.debug("File event:", event.kind, event.path)
 
-			reload_app_style()
-			w_w := global_app_style.window_width
-			w_h := global_app_style.window_height
+			reload_app_config()
+			w_w := global_app_config.window_width
+			w_h := global_app_config.window_height
 
 			rl.SetWindowSize(w_w, w_h)
-			rl.SetTargetFPS(global_app_style.target_fps)
+			rl.SetTargetFPS(global_app_config.target_fps)
 		}
 
-		if (rl.IsWindowResized()) {
-			global_app_style.window_width = rl.GetScreenWidth()
-			global_app_style.window_height = rl.GetScreenHeight()
 
-			save_app_style()
+
+
+		if (rl.IsWindowResized()) {
+			global_app_config.window_width  = rl.GetScreenWidth()
+			global_app_config.window_height = rl.GetScreenHeight()
+			save_app_config()
+		}
+
+		if(rl.IsKeyPressed(rl.KeyboardKey.F)) {
+			if rl.IsWindowMaximized() {
+				rl.RestoreWindow()
+			} else {
+				rl.MaximizeWindow()
+			}
 		}
 
 		mainLoop(files)

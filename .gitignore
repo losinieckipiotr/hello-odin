@@ -3,3 +3,4 @@ Odin
 odin-hello.dSYM
 main.odin.old
 !vendor
+temp*

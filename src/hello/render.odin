@@ -13,7 +13,7 @@ print_fps_in_window_title :: proc() {
 	fps := rl.GetFPS()
 	frame_time_ms := rl.GetFrameTime() * 1000
 
-  window_title := strings.clone_to_cstring(global_app_style.window_title)
+  window_title := strings.clone_to_cstring(global_app_config.window_title)
   defer delete(window_title)
 
 	fpsText := rl.TextFormat(
@@ -27,13 +27,14 @@ print_fps_in_window_title :: proc() {
 clear_bg_and_render_window_border :: proc() {
 	rl.ClearBackground(rl.BLACK)
 
-  window_width := global_app_style.window_width
-  window_height := global_app_style.window_height
-  window_padding := global_app_style.padding
+  window_width := global_app_config.window_width
+  window_height := global_app_config.window_height
+  window_padding := global_app_config.padding
 
   window_border := rl.Rectangle{ 0, 0, f32(window_width), f32(window_height) }
 
-	rl.DrawRectangleRoundedLinesEx(window_border, 0.05, 10, f32(window_padding), rl.WHITE)
+	// rl.DrawRectangleRoundedLinesEx(window_border, 0.05, 10, f32(window_padding), rl.WHITE)
+  rl.DrawRectangleLinesEx(window_border, f32(window_padding), rl.WHITE)
 }
 
 mainLoop :: proc(files: [dynamic]FileEntry) {
@@ -45,13 +46,13 @@ mainLoop :: proc(files: [dynamic]FileEntry) {
 
   y : c.int = 0
 
-  padding := global_app_style.padding
-  font_size := global_app_style.font_size
-  window_width := global_app_style.window_width
-  window_height := global_app_style.window_height
+  padding := global_app_config.padding
+  font_size := global_app_config.font_size
+  window_width := global_app_config.window_width
+  window_height := global_app_config.window_height
 
   for record in files {
-    y_pos := padding + y * font_size
+    y_pos := (2 *padding) + y * font_size
 
     c_name := rl.TextFormat("%s", record.name)
 
