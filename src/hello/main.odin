@@ -91,20 +91,15 @@ _main :: proc() {
 	w_w := global_app_config.window_width
 	w_h := global_app_config.window_height
 	w_title := strings.clone_to_cstring(global_app_config.window_title)
-	w_max := global_app_config.is_maximized
-
 	// TODO: remove WINDOW_TOPMOST for release builds
-
 	flags := rl.ConfigFlags{.VSYNC_HINT, .WINDOW_HIGHDPI, .WINDOW_RESIZABLE, .WINDOW_TOPMOST}
-
-	if (w_max) {
-		flags = flags | rl.ConfigFlags{.WINDOW_MAXIMIZED}
-	}
 
 	rl.SetConfigFlags(flags)
 	
 	defer delete(w_title)
 	target_fps := global_app_config.target_fps
+
+	log.debug("Initializing window with width:", w_w, "height:", w_h)
 
 	rl.InitWindow(w_w, w_h, w_title)
 
@@ -135,10 +130,8 @@ _main :: proc() {
 			rl.SetTargetFPS(global_app_config.target_fps)
 		}
 
-		if (rl.IsWindowResized()) {
-			global_app_config.window_width  = rl.GetScreenWidth()
-			global_app_config.window_height = rl.GetScreenHeight()
-		}
+		global_app_config.window_width  = rl.GetScreenWidth()
+		global_app_config.window_height = rl.GetScreenHeight()
 
 		if rl.IsKeyPressed(rl.KeyboardKey.F) {
 			if rl.IsWindowMaximized() {

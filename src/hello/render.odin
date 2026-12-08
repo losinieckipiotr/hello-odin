@@ -27,8 +27,8 @@ print_fps_in_window_title :: proc() {
 clear_bg_and_render_window_border :: proc() {
 	rl.ClearBackground(rl.BLACK)
 
-  window_width := global_app_config.window_width
-  window_height := global_app_config.window_height
+  window_width := rl.GetScreenWidth()
+  window_height := rl.GetScreenHeight()
   window_padding := global_app_config.padding
 
   window_border := rl.Rectangle{ 0, 0, f32(window_width), f32(window_height) }
@@ -48,8 +48,8 @@ mainLoop :: proc(files: [dynamic]FileEntry) {
 
   padding := global_app_config.padding
   font_size := global_app_config.font_size
-  window_width := global_app_config.window_width
-  window_height := global_app_config.window_height
+  window_width := rl.GetScreenWidth()
+  window_height := rl.GetScreenHeight()
 
   for record in files {
     y_pos := (2 *padding) + y * font_size

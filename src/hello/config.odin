@@ -19,6 +19,7 @@ CONFIG_FILE_NAME :: "config.json"
 App_Config :: struct {
 	window_width: i32,
 	window_height: i32,
+	// TODO: maybe is not needed
 	is_maximized: bool,
 	window_title: string,
 	target_fps: i32,
