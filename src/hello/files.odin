@@ -3,8 +3,23 @@ package hello
 import "core:log"
 import "core:os"
 import "core:strings"
+import "core:time"
 
-load_files :: proc() -> [dynamic]FileEntry {
+FileEntry :: struct {
+	name: string,
+	is_file: bool,
+	size: i64,
+	modified: time.Time,
+}
+
+destroy_files :: proc(files: [dynamic]FileEntry) {
+	for file in files {
+		free(raw_data(file.name))
+	}
+	free(raw_data(files))
+}
+
+load_home_directory :: proc() -> [dynamic]FileEntry {
 	log.debug("Loading files from \"/Users/piotrlosiniecki\"")
 
 	f, open_err := os.open("/Users/piotrlosiniecki")
@@ -14,8 +29,11 @@ load_files :: proc() -> [dynamic]FileEntry {
 	}
 	defer os.close(f)
 
-	entries, read_err := os.read_all_directory(f, context.allocator)
-	defer delete(entries)
+	entries: []os.File_Info
+	defer os.file_info_slice_delete(entries, context.allocator)
+
+	read_err: os.Error
+	entries, read_err = os.read_all_directory(f, context.allocator)
 
 	file_entries: [dynamic]FileEntry
 
@@ -29,7 +47,9 @@ load_files :: proc() -> [dynamic]FileEntry {
 				continue
 			}
 
-			new_entry.name = entry.name
+			name := strings.clone(entry.name)
+
+			new_entry.name = name
 			new_entry.is_file = true
 			new_entry.size = entry.size
 			new_entry.modified = entry.modification_time
@@ -45,7 +65,9 @@ load_files :: proc() -> [dynamic]FileEntry {
 				continue
 			}
 
-			new_entry.name = entry.name
+			name := strings.clone(entry.name)
+
+			new_entry.name = name
 			new_entry.is_file = false
 			new_entry.size = entry.size
 			new_entry.modified = entry.modification_time
