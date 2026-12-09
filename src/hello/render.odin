@@ -1,8 +1,11 @@
 package hello
 
-import    "core:log"
-import    "core:c"
-import    "core:strings"
+import      "core:log"
+import      "core:c"
+import      "core:strings"
+import time "core:time"
+import      "core:fmt"
+import      "core:os"
 
 import rl "vendor:raylib"
 
@@ -51,12 +54,86 @@ mainLoop :: proc(files: [dynamic]FileEntry) {
   window_width := rl.GetScreenWidth()
   window_height := rl.GetScreenHeight()
 
+  LINE_HEIGHT :: 1.25
+
   for record in files {
-    y_pos := (2 *padding) + y * font_size
+    y_pos := f32(2 * padding) + (f32(y * font_size) * LINE_HEIGHT)
 
-    c_name := rl.TextFormat("%s", record.name)
+    format_time :: proc(t: time.Time) -> (dd_mm_yyyy, hms: string) {
+      buf1       : [time.MIN_YYYY_DATE_LEN]u8
+      dd_mm_yyyy = time.to_string_dd_mm_yyyy(t, buf1[:])
+      dd_mm_yyyy = strings.clone(dd_mm_yyyy)
 
-    rl.DrawText(c_name, 2 * padding, y_pos, font_size, rl.WHITE)
+      buf2       : [time.MIN_HMS_LEN]u8
+      hms        = time.to_string_hms(t, buf2[:])
+      hms        = strings.clone(hms)
+
+      return
+    }
+
+    format_size :: proc(size: i64) -> string {
+      // note: use base 10 for file sizes
+      kilo :: 1000
+      mega :: kilo * 1000
+      giga :: mega * 1000
+      tera :: giga * 1000
+
+      if size < kilo {
+        return fmt.tprint(size, "B")
+      }
+
+      if size < mega {
+        s_kilo := f32(size) / f32(kilo)
+        return fmt.tprintf("%.f KB", s_kilo)
+      }
+
+      if size < giga {
+        s_mega := f32(size) / f32(mega)
+        return fmt.tprintf("%.1f MB", s_mega)
+      }
+
+      if size < tera {
+        s_giga := f32(size) / f32(giga)
+        return fmt.tprintf("%.2f GB", s_giga)
+      }
+
+      log.error(size, "is above Tera byte?")
+      os.exit(1)
+    }
+
+    c_name: cstring
+    if (record.is_file) {
+      size := format_size(record.size)
+
+      dd_mm_yyyy, hms :=  format_time(record.modified)
+      defer {
+        delete(dd_mm_yyyy)
+        delete(hms)
+      }
+
+      c_name = rl.TextFormat(
+        "%s | %s | %s at %s",
+        record.name, size, dd_mm_yyyy, hms
+      )
+      
+    } else {
+      // TODO: print "--" instead of a size for directories
+      size := format_size(record.size)
+
+      dd_mm_yyyy, hms :=  format_time(record.modified)
+      defer {
+        delete(dd_mm_yyyy)
+        delete(hms)
+      }
+
+      c_name = rl.TextFormat(
+        "%s | %s | %s at %s",
+        record.name, size, dd_mm_yyyy, hms
+      )
+    }
+
+    rl.DrawText(c_name, 2 * padding, i32(y_pos), font_size, rl.WHITE)
+
     y += 1
   }
 

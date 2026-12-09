@@ -5,5 +5,5 @@
 	"window_title": "Hello Raylib!",
 	"target_fps": 60,
 	"padding": 10,
-	"font_size": 16
+	"font_size": 18
 }
