@@ -1,15 +1,15 @@
 package hello
 
-import       "base:runtime"
+import "base:runtime"
 
-import vmem  "core:mem/virtual"
-import       "core:mem"
-import       "core:fmt"
-import       "core:strings"
-import       "core:c"
-import       "core:log"
+import "core:c"
+import "core:fmt"
+import "core:log"
+import "core:mem"
+import vmem "core:mem/virtual"
+import "core:strings"
 
-import rl    "vendor:raylib"
+import rl "vendor:raylib"
 import stbsp "vendor:stb/sprintf"
 
 import fsw "../../vendor/odin-fsw"
@@ -19,6 +19,8 @@ TRACK_MEMORY :: true
 when ODIN_OPTIMIZATION_MODE != .Speed {
 	global_context: runtime.Context
 }
+
+global_roboto_font: rl.Font
 
 _main :: proc() {
 	// Logger setup
@@ -40,6 +42,7 @@ _main :: proc() {
 	}
 
 	// Raylib setup and opening window
+	// TODO: set raylib trace log level based on config file
 	when ODIN_OPTIMIZATION_MODE == .Speed {
 		rl.SetTraceLogLevel(.NONE)
 	} else {
@@ -48,63 +51,68 @@ _main :: proc() {
 		// save context to global variable for raylib logger
 		global_context = context
 
-		rl.SetTraceLogCallback(proc "c" (
-			rl_level: rl.TraceLogLevel,
-			message: cstring,
-			args: ^c.va_list
-		) {
-			context = global_context
+		rl.SetTraceLogCallback(
+			proc "c" (rl_level: rl.TraceLogLevel, message: cstring, args: ^c.va_list) {
+				context = global_context
 
-			logger := log.create_console_logger(
-				context.logger.lowest_level,
-				log.Options{.Level, .Terminal_Color, .Date, .Time}
-			)
-			defer log.destroy_console_logger(logger)
+				logger := log.create_console_logger(
+					context.logger.lowest_level,
+					log.Options{.Level, .Terminal_Color, .Date, .Time},
+				)
+				defer log.destroy_console_logger(logger)
 
-			level: log.Level
+				level: log.Level
 
-			switch rl_level {
-				case .TRACE, .DEBUG: level = .Debug
-				case .INFO:          level = .Info
-				case .WARNING:       level = .Warning
-				case .ERROR:         level = .Error
-				case .FATAL:         level = .Fatal
-				case .ALL, .NONE:    fallthrough
-				case:                log.panicf("unexpected log level %v", rl_level)
-			}
+				switch rl_level {
+				case .TRACE, .DEBUG:
+					level = .Debug
+				case .INFO:
+					level = .Info
+				case .WARNING:
+					level = .Warning
+				case .ERROR:
+					level = .Error
+				case .FATAL:
+					level = .Fatal
+				case .ALL, .NONE:
+					fallthrough
+				case:
+					log.panicf("unexpected log level %v", rl_level)
+				}
 
-			if level < logger.lowest_level {
-				return
-			}
+				if level < logger.lowest_level {
+					return
+				}
 
-			buf: [1024]byte
-			log_len := stbsp.vsnprintf(raw_data(buf[:]), i32(len(buf)), message, args)
+				buf: [1024]byte
+				log_len := stbsp.vsnprintf(raw_data(buf[:]), i32(len(buf)), message, args)
 
-			log_message := string(buf[:log_len])
-			with_prefix := strings.concatenate({ "[RAYLIB] ", log_message })
-			defer delete(with_prefix)
+				log_message := string(buf[:log_len])
+				with_prefix := strings.concatenate({"[RAYLIB] ", log_message})
+				defer delete(with_prefix)
 
-			logger.procedure(logger.data, level, with_prefix, logger.options)
-		})
+				logger.procedure(logger.data, level, with_prefix, logger.options)
+			},
+		)
 	}
 
 	w_w := global_app_config.window_width
 	w_h := global_app_config.window_height
 	w_title := strings.clone_to_cstring(global_app_config.window_title)
 	// TODO: remove WINDOW_TOPMOST for release builds
-	flags := rl.ConfigFlags{.VSYNC_HINT, .WINDOW_HIGHDPI, .WINDOW_RESIZABLE, .WINDOW_TOPMOST}
+	flags := rl.ConfigFlags{.WINDOW_HIGHDPI, .WINDOW_RESIZABLE, .MSAA_4X_HINT, .WINDOW_TOPMOST}
 
 	rl.SetConfigFlags(flags)
-	
+
 	defer delete(w_title)
 	target_fps := global_app_config.target_fps
 
 	log.debug("Initializing window with width:", w_w, "height:", w_h)
 
 	rl.InitWindow(w_w, w_h, w_title)
+	defer rl.CloseWindow()
 
 	rl.SetTargetFPS(target_fps)
-	defer rl.CloseWindow()
 
 	config_file_watch := watch_config_file()
 	defer {
@@ -113,6 +121,14 @@ _main :: proc() {
 		// and config file watcher is destroyed
 		defer save_app_config()
 	}
+
+	font_size := global_app_config.font_size
+	// for now load font with double the configured font size
+	roboto_font := rl.LoadFontEx("resources/Roboto-Regular.ttf", font_size * 2, nil, 0)
+	defer rl.UnloadFont(roboto_font)
+	global_roboto_font = roboto_font
+
+	rl.SetTextureFilter(roboto_font.texture, .BILINEAR)
 
 	for !rl.WindowShouldClose() {
 		// TODO: move to mainLoop
@@ -130,7 +146,7 @@ _main :: proc() {
 			rl.SetTargetFPS(global_app_config.target_fps)
 		}
 
-		global_app_config.window_width  = rl.GetScreenWidth()
+		global_app_config.window_width = rl.GetScreenWidth()
 		global_app_config.window_height = rl.GetScreenHeight()
 
 		if rl.IsKeyPressed(rl.KeyboardKey.F) {

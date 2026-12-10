@@ -6,9 +6,9 @@ import "core:strings"
 import "core:time"
 
 FileEntry :: struct {
-	name: string,
-	is_file: bool,
-	size: i64,
+	name:     string,
+	is_file:  bool,
+	size:     i64,
 	modified: time.Time,
 }
 
@@ -40,7 +40,7 @@ load_home_directory :: proc() -> [dynamic]FileEntry {
 	for entry, index in entries {
 
 		if entry.type == os.File_Type.Regular {
-			new_entry : = FileEntry{}
+			new_entry := FileEntry{}
 
 			// skip hidden files
 			if strings.starts_with(entry.name, ".") {
@@ -55,10 +55,8 @@ load_home_directory :: proc() -> [dynamic]FileEntry {
 			new_entry.modified = entry.modification_time
 
 			append(&file_entries, new_entry)
-
-			
 		} else if entry.type == os.File_Type.Directory {
-			new_entry : = FileEntry{}
+			new_entry := FileEntry{}
 
 			// skip hidden directories
 			if strings.starts_with(entry.name, ".") {

@@ -1,30 +1,30 @@
 package hello
 
-import     "core:strings"
-import     "core:log"
-import     "core:os"
-import     "core:encoding/json"
+import "core:encoding/json"
+import "core:log"
+import "core:os"
+import "core:strings"
 
 import fsw "../../vendor/odin-fsw"
 
-DEFAULT_WINDOW_WIDTH  :: 800
+DEFAULT_WINDOW_WIDTH :: 800
 DEFAULT_WINDOW_HEIGHT :: 600
-DEFAULT_WINDOW_TITLE  :: "Hello Raylib"
-DEFAULT_TARGET_FPS    :: 60
-DEFAULT_PADDING       :: 5
-DEFAULT_FONT_SIZE     :: 16
+DEFAULT_WINDOW_TITLE :: "Hello Raylib"
+DEFAULT_TARGET_FPS :: 0
+DEFAULT_PADDING :: 5
+DEFAULT_FONT_SIZE :: 16
 
 CONFIG_FILE_NAME :: "config.json"
 
 App_Config :: struct {
-	window_width: i32,
+	window_width:  i32,
 	window_height: i32,
 	// TODO: maybe is not needed
-	is_maximized: bool,
-	window_title: string,
-	target_fps: i32,
-	padding: i32,
-	font_size: i32
+	is_maximized:  bool,
+	window_title:  string,
+	target_fps:    i32,
+	padding:       i32,
+	font_size:     i32,
 }
 
 global_app_config := App_Config{}
@@ -49,9 +49,7 @@ load_app_config :: proc() -> App_Config {
 }
 
 save_app_config :: proc() {
-	json_data, err := json.marshal(global_app_config, {
-		pretty = true,
-	})
+	json_data, err := json.marshal(global_app_config, {pretty = true})
 	defer delete(json_data)
 
 	werr := os.write_entire_file(CONFIG_FILE_NAME, json_data)
@@ -63,7 +61,7 @@ save_app_config :: proc() {
 
 app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 	tmp := App_Config{}
-	cfg : ^App_Config
+	cfg: ^App_Config
 
 	if app_config_ptr == nil {
 		tmp = load_app_config()
@@ -86,18 +84,18 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 
 	global_cfg := &global_app_config
 
-	global_cfg.window_width =  def_int(cfg.window_width, DEFAULT_WINDOW_WIDTH)
+	global_cfg.window_width = def_int(cfg.window_width, DEFAULT_WINDOW_WIDTH)
 	global_cfg.window_height = def_int(cfg.window_height, DEFAULT_WINDOW_HEIGHT)
 
-	global_cfg.is_maximized =  def_bool(cfg.is_maximized, false)
+	global_cfg.is_maximized = def_bool(cfg.is_maximized, false)
 
 	// string to clean up later
-	global_cfg.window_title =  def_str(cfg.window_title, DEFAULT_WINDOW_TITLE)
+	global_cfg.window_title = def_str(cfg.window_title, DEFAULT_WINDOW_TITLE)
 
-	global_cfg.target_fps =    def_int(cfg.target_fps, DEFAULT_TARGET_FPS)
-	global_cfg.padding =       def_int(cfg.padding, DEFAULT_PADDING)
-	global_cfg.font_size =     def_int(cfg.font_size, DEFAULT_FONT_SIZE)
-	
+	global_cfg.target_fps = def_int(cfg.target_fps, DEFAULT_TARGET_FPS)
+	global_cfg.padding = def_int(cfg.padding, DEFAULT_PADDING)
+	global_cfg.font_size = def_int(cfg.font_size, DEFAULT_FONT_SIZE)
+
 }
 
 app_config_destroy :: proc() {
@@ -110,13 +108,13 @@ Returns a file watcher for the config file.
 Watcher should be destroyed using `fsw.destroy(w)`.
 */
 watch_config_file :: proc() -> fsw.Watcher_File {
-  w, err := fsw.watch_file(CONFIG_FILE_NAME)
+	w, err := fsw.watch_file(CONFIG_FILE_NAME)
 	if err != nil {
-    log.error("Failed to watch", CONFIG_FILE_NAME)
+		log.error("Failed to watch", CONFIG_FILE_NAME)
 		os.exit(1)
 	}
 
-  return w
+	return w
 }
 
 reload_app_config :: proc() {
