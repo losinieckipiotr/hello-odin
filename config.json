@@ -1,9 +1,9 @@
 {
-	"window_width": 800,
-	"window_height": 600,
+	"window_width": 801,
+	"window_height": 601,
 	"is_maximized": false,
 	"window_title": "Hello Raylib!",
-	"target_fps": 60,
+	"target_fps": 0,
 	"padding": 10,
 	"font_size": 18
 }

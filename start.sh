@@ -1,9 +1,9 @@
 #!/bin/bash
 
-odin run ./src/hello
+odin run ./src
 
 # debug
-# odin run ./src/hello -debug
+# odin run ./src -debug
 
 # release
-# odin run ./src/hello -o:speed
+# odin run ./src -o:speed

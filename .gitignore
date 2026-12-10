@@ -1,7 +1,8 @@
 .DS_Store
 examples
 Odin
-odin-hello.dSYM
+*.dSYM
 main.odin.old
 !vendor
 temp*
+nob.h

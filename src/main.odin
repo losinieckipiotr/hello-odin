@@ -1,4 +1,4 @@
-package hello
+package main
 
 import "base:runtime"
 
@@ -12,7 +12,7 @@ import "core:strings"
 import rl "vendor:raylib"
 import stbsp "vendor:stb/sprintf"
 
-import fsw "../../vendor/odin-fsw"
+import fsw "../vendor/odin-fsw"
 
 TRACK_MEMORY :: true
 

@@ -1,11 +1,11 @@
-package hello
+package main
 
 import "core:encoding/json"
 import "core:log"
 import "core:os"
 import "core:strings"
 
-import fsw "../../vendor/odin-fsw"
+import fsw "../vendor/odin-fsw"
 
 DEFAULT_WINDOW_WIDTH :: 800
 DEFAULT_WINDOW_HEIGHT :: 600
