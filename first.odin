@@ -27,7 +27,7 @@ _main :: proc(loc := #caller_location) {
 	// - implement some commands like release build and clean
 
 	log.info("Build and run project")
-	run_cmd({"odin run ./src"})
+	run_cmd({"odin run -debug ./src"})
 }
 
 rebuild_self_if_needed :: proc(file_path: string) {

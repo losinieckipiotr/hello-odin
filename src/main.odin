@@ -15,12 +15,37 @@ import stbsp "vendor:stb/sprintf"
 import fsw "../vendor/odin-fsw"
 
 TRACK_MEMORY :: true
+DEBUGGER :: true
 
 when ODIN_OPTIMIZATION_MODE != .Speed {
 	global_context: runtime.Context
 }
 
 global_roboto_font: rl.Font
+
+main :: proc() {
+	if TRACK_MEMORY {
+		track: mem.Tracking_Allocator
+		mem.tracking_allocator_init(&track, context.allocator)
+		defer mem.tracking_allocator_destroy(&track)
+		context.allocator = mem.tracking_allocator(&track)
+
+		_main()
+
+		for _, leak in track.allocation_map {
+			fmt.eprintfln("%v leaked %m", leak.location, leak.size)
+		}
+	} else {
+		arena: vmem.Arena
+		arena_err := vmem.arena_init_static(&arena)
+		ensure(arena_err == nil)
+		defer vmem.arena_destroy(&arena)
+		arena_alloc := vmem.arena_allocator(&arena)
+		context.allocator = arena_alloc
+
+		_main()
+	}
+}
 
 _main :: proc() {
 	// Logger setup
@@ -164,29 +189,5 @@ _main :: proc() {
 		mainLoop(files)
 
 		free_all(context.temp_allocator)
-	}
-}
-
-main :: proc() {
-	if TRACK_MEMORY {
-		track: mem.Tracking_Allocator
-		mem.tracking_allocator_init(&track, context.allocator)
-		defer mem.tracking_allocator_destroy(&track)
-		context.allocator = mem.tracking_allocator(&track)
-
-		_main()
-
-		for _, leak in track.allocation_map {
-			fmt.eprintfln("%v leaked %m", leak.location, leak.size)
-		}
-	} else {
-		arena: vmem.Arena
-		arena_err := vmem.arena_init_static(&arena)
-		ensure(arena_err == nil)
-		defer vmem.arena_destroy(&arena)
-		arena_alloc := vmem.arena_allocator(&arena)
-		context.allocator = arena_alloc
-
-		_main()
 	}
 }

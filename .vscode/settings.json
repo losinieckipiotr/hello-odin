@@ -4,10 +4,24 @@
   "cSpell.words": [
     "cstring",
     "debugf",
+    "eprintfln",
     "errorf",
     "execvp",
+    "giga",
+    "HIGHDPI",
     "libc",
+    "MSAA",
     "nsec",
-    "println"
+    "panicf",
+    "println",
+    "raylib",
+    "roboto",
+    "sprintf",
+    "stbsp",
+    "tera",
+    "tprint",
+    "tprintf",
+    "vmem",
+    "vsnprintf"
   ]
 }
