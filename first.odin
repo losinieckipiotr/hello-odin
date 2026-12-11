@@ -8,49 +8,26 @@ import "core:os"
 import "core:strings"
 import "core:time"
 
-print_error_and_exit :: proc(err: os.Error) {
-	log.errorf("Error: %#v", err)
-	os.exit(1)
+LOG_LEVEL :: log.Level.Warning
+
+main :: proc() {
+	context.logger = log.create_console_logger(LOG_LEVEL, log.Options{.Level, .Terminal_Color})
+	defer log.destroy_console_logger(context.logger)
+
+	// we must nest the main logic inside another function to get file path
+	_main()
 }
 
-run_cmd :: proc(command: []string) {
-	command_str := strings.join(command, " ")
-	defer delete(command_str)
+_main :: proc(loc := #caller_location) {
+	file_path := loc.file_path
 
-	log.debug("run_cmd", command_str)
+	rebuild_self_if_needed(file_path)
 
-	command_c_str := strings.clone_to_cstring(command_str)
-	defer delete(command_c_str)
+	// TODO
+	// - implement some commands like release build and clean
 
-	code := libc.system(command_c_str)
-
-	log.debug("Command executed successfully wit code", code)
-}
-
-should_rebuild_self :: proc(source_path: string) -> bool {
-	log.debug("should_rebuild_self:", source_path)
-	binary_path := os.args[0]
-
-	binary_stat, err := os.stat(binary_path, context.allocator)
-	if err != nil {
-		log.error("Failed to stat file:", binary_path)
-		print_error_and_exit(err)
-	}
-
-	source_stat, err_source := os.stat(source_path, context.allocator)
-	if err_source != nil {
-		log.error("Failed to stat file:", source_path)
-		print_error_and_exit(err_source)
-	}
-
-	diff := time.diff(source_stat.modification_time, binary_stat.modification_time)
-
-	log.debugf("source_stat: %#v", source_stat.modification_time)
-	log.debugf("binary_stat: %#v", binary_stat.modification_time)
-
-	result := source_stat.modification_time._nsec > binary_stat.modification_time._nsec
-
-	return result
+	log.info("Build and run project")
+	run_cmd({"odin run ./src"})
 }
 
 rebuild_self_if_needed :: proc(file_path: string) {
@@ -88,23 +65,47 @@ rebuild_self_if_needed :: proc(file_path: string) {
 	os.exit(0)
 }
 
-_main :: proc(loc := #caller_location) {
-	file_path := loc.file_path
+should_rebuild_self :: proc(source_path: string) -> bool {
+	log.debug("should_rebuild_self:", source_path)
+	binary_path := os.args[0]
 
-	rebuild_self_if_needed(file_path)
+	binary_stat, err := os.stat(binary_path, context.allocator)
+	if err != nil {
+		log.error("Failed to stat file:", binary_path)
+		print_error_and_exit(err)
+	}
 
-	// TODO
-	// - implement some commands like release build and clean
+	source_stat, err_source := os.stat(source_path, context.allocator)
+	if err_source != nil {
+		log.error("Failed to stat file:", source_path)
+		print_error_and_exit(err_source)
+	}
 
-	log.info("Build and run project")
-	run_cmd({"odin run ./src"})
+	diff := time.diff(source_stat.modification_time, binary_stat.modification_time)
+
+	log.debugf("source_stat: %#v", source_stat.modification_time)
+	log.debugf("binary_stat: %#v", binary_stat.modification_time)
+
+	result := source_stat.modification_time._nsec > binary_stat.modification_time._nsec
+
+	return result
 }
 
-LOG_LEVEL :: log.Level.Warning
+run_cmd :: proc(command: []string) {
+	command_str := strings.join(command, " ")
+	defer delete(command_str)
 
-main :: proc() {
-	context.logger = log.create_console_logger(LOG_LEVEL, log.Options{.Level, .Terminal_Color})
-	defer log.destroy_console_logger(context.logger)
+	log.debug("run_cmd", command_str)
 
-	_main()
+	command_c_str := strings.clone_to_cstring(command_str)
+	defer delete(command_c_str)
+
+	code := libc.system(command_c_str)
+
+	log.debug("Command executed successfully wit code", code)
+}
+
+print_error_and_exit :: proc(err: os.Error) {
+	log.errorf("Error: %#v", err)
+	os.exit(1)
 }
