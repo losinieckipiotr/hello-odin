@@ -7,6 +7,7 @@ import "core:fmt"
 import "core:log"
 import "core:mem"
 import vmem "core:mem/virtual"
+import "core:os"
 import "core:strings"
 
 import rl "vendor:raylib"
@@ -15,7 +16,13 @@ import stbsp "vendor:stb/sprintf"
 import fsw "../vendor/odin-fsw"
 
 TRACK_MEMORY :: true
-DEBUGGER :: true
+when ODIN_OPTIMIZATION_MODE == .Speed {
+	LOG_LEVEL: runtime.Logger_Level : runtime.Logger_Level.Error
+} else {
+	LOG_LEVEL: runtime.Logger_Level : runtime.Logger_Level.Debug
+}
+// TODO: start debugger from src
+// DEBUGGER :: true
 
 when ODIN_OPTIMIZATION_MODE != .Speed {
 	global_context: runtime.Context
@@ -47,25 +54,7 @@ main :: proc() {
 	}
 }
 
-_main :: proc() {
-	// Logger setup
-	context.logger = log.create_console_logger()
-	defer log.destroy_console_logger(context.logger)
-
-	when ODIN_OPTIMIZATION_MODE == .Speed {
-		context.logger.lowest_level = .Fatal
-	} else {
-		context.logger.lowest_level = .Debug
-	}
-
-	app_config_init()
-	defer app_config_destroy()
-
-	files := load_home_directory()
-	defer if TRACK_MEMORY {
-		destroy_files(files)
-	}
-
+init_raylib_window :: proc() {
 	// Raylib setup and opening window
 	// TODO: set raylib trace log level based on config file
 	when ODIN_OPTIMIZATION_MODE == .Speed {
@@ -121,73 +110,134 @@ _main :: proc() {
 		)
 	}
 
-	w_w := global_app_config.window_width
-	w_h := global_app_config.window_height
-	w_title := strings.clone_to_cstring(global_app_config.window_title)
 	// TODO: remove WINDOW_TOPMOST for release builds
 	flags := rl.ConfigFlags{.WINDOW_HIGHDPI, .WINDOW_RESIZABLE, .MSAA_4X_HINT, .WINDOW_TOPMOST}
-
 	rl.SetConfigFlags(flags)
 
+	w_w := global_app_config.window_width
+	w_h := global_app_config.window_height
+
+	w_title := strings.clone_to_cstring(global_app_config.window_title)
 	defer delete(w_title)
+
 	target_fps := global_app_config.target_fps
 
-	log.debug("Initializing window with width:", w_w, "height:", w_h)
-
+	log.debug(
+		"Initializing window with width:",
+		w_w,
+		"height:",
+		w_h,
+		"title:",
+		global_app_config.window_title,
+	)
 	rl.InitWindow(w_w, w_h, w_title)
+	rl.SetTargetFPS(target_fps)
+}
+
+_main :: proc() {
+	context.logger = log.create_console_logger()
+	defer log.destroy_console_logger(context.logger)
+
+	context.logger.lowest_level = LOG_LEVEL
+
+	app_config_init()
+	defer app_config_destroy()
+
+	files := load_home_directory()
+	defer if TRACK_MEMORY {
+		destroy_files(files)
+	}
+
+	init_raylib_window()
 	defer rl.CloseWindow()
 
-	rl.SetTargetFPS(target_fps)
-
-	config_file_watch := watch_config_file()
+	// file watchers /////////////////////////////////////////////////////////////
+	watcher_config_file := watch_config_file()
 	defer {
-		fsw.destroy(config_file_watch)
+		fsw.destroy(watcher_config_file)
 		// save application when closing app, after main loop exits
 		// and config file watcher is destroyed
 		defer save_app_config()
 	}
+	watcher_src_files := watch_src_files()
+	defer fsw.destroy(watcher_src_files)
+	//////////////////////////////////////////////////////////////////////////////
 
+	global_roboto_font = load_font()
+	defer rl.UnloadFont(global_roboto_font)
+
+	for !rl.WindowShouldClose() {
+		// TODO: set temp_allocator as default context allocator?
+		handle_config_events(&watcher_config_file)
+		handle_src_files_events(&watcher_src_files)
+		handle_resize()
+		handle_keyboard()
+		render(files)
+		free_all(context.temp_allocator)
+	}
+}
+
+watch_src_files :: proc() -> fsw.Watcher_Recursive {
+	watcher, err := fsw.watch_dir_recursive("src")
+	if err != nil {
+		log.error("Failed to watch src directory:", err)
+		os.exit(1)
+	}
+
+	return watcher
+}
+
+load_font :: proc() -> rl.Font {
 	font_size := global_app_config.font_size
 	// for now load font with double the configured font size
 	roboto_font := rl.LoadFontEx("resources/Roboto-Regular.ttf", font_size * 2, nil, 0)
-	defer rl.UnloadFont(roboto_font)
-	global_roboto_font = roboto_font
 
 	rl.SetTextureFilter(roboto_font.texture, .BILINEAR)
 
-	for !rl.WindowShouldClose() {
-		// TODO: move to mainLoop
-		// TODO: set temp_allocator as default context allocator?
-		events := fsw.get_events(&config_file_watch, context.temp_allocator)
+	return roboto_font
+}
 
-		for event in events {
-			log.debug("File event:", event.kind, event.path)
+handle_config_events :: proc(watcher: ^fsw.Watcher_File) {
+	events := fsw.get_events(watcher, context.temp_allocator)
 
-			reload_app_config()
-			w_w := global_app_config.window_width
-			w_h := global_app_config.window_height
+	for event in events {
+		log.debugf("Config file event %#v:", event)
 
-			rl.SetWindowSize(w_w, w_h)
-			rl.SetTargetFPS(global_app_config.target_fps)
-		}
+		reload_app_config()
 
+		w_w := global_app_config.window_width
+		w_h := global_app_config.window_height
+
+		rl.SetWindowSize(w_w, w_h)
+		rl.SetTargetFPS(global_app_config.target_fps)
+	}
+}
+
+handle_src_files_events :: proc(watcher: ^fsw.Watcher_Recursive) {
+	events := fsw.get_events(watcher, context.temp_allocator)
+
+	for event in events {
+		log.debugf("Src files event %#v:", event)
+	}
+}
+
+handle_resize :: proc() {
+	if (rl.IsWindowResized()) {
 		global_app_config.window_width = rl.GetScreenWidth()
 		global_app_config.window_height = rl.GetScreenHeight()
+	}
+}
 
-		if rl.IsKeyPressed(rl.KeyboardKey.F) {
-			if rl.IsWindowMaximized() {
-				rl.RestoreWindow()
+handle_keyboard :: proc() {
+	if rl.IsKeyPressed(rl.KeyboardKey.F) {
+		if rl.IsWindowMaximized() {
+			rl.RestoreWindow()
 
-				global_app_config.is_maximized = false
-			} else {
-				rl.MaximizeWindow()
+			global_app_config.is_maximized = false
+		} else {
+			rl.MaximizeWindow()
 
-				global_app_config.is_maximized = true
-			}
+			global_app_config.is_maximized = true
 		}
-
-		mainLoop(files)
-
-		free_all(context.temp_allocator)
 	}
 }

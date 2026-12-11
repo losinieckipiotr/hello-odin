@@ -108,13 +108,13 @@ Returns a file watcher for the config file.
 Watcher should be destroyed using `fsw.destroy(w)`.
 */
 watch_config_file :: proc() -> fsw.Watcher_File {
-	w, err := fsw.watch_file(CONFIG_FILE_NAME)
+	watcher, err := fsw.watch_file(CONFIG_FILE_NAME)
 	if err != nil {
 		log.error("Failed to watch", CONFIG_FILE_NAME)
 		os.exit(1)
 	}
 
-	return w
+	return watcher
 }
 
 reload_app_config :: proc() {

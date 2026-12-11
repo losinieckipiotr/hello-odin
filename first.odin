@@ -1,8 +1,9 @@
-/** Simple program to automatically build and run the project */
+/** Simple program to automatically build and run the project. */
 
 package first
 
 import "core:c/libc"
+import "core:fmt"
 import "core:log"
 import "core:os"
 import "core:strings"
@@ -21,13 +22,57 @@ main :: proc() {
 _main :: proc(loc := #caller_location) {
 	file_path := loc.file_path
 
+	cli()
 	rebuild_self_if_needed(file_path)
-
-	// TODO
-	// - implement some commands like release build and clean
 
 	log.info("Build and run project")
 	run_cmd({"odin run -debug ./src"})
+}
+
+cli :: proc() {
+	print_help_msg :: proc() {
+		fmt.printfln("Usage: %v [option]", os.args[0])
+		fmt.println()
+		fmt.print(
+			"Simple meta program to automatically build and start the project.",
+			"Running this program without arguments automatically rebuilds this meta program and the project.",
+			"Then runs main application.",
+			"\n",
+		)
+		fmt.println()
+		fmt.println("Options:")
+		fmt.println("    -h, help, -help, --help     Prints this message and exits.")
+		fmt.println("    -w, watch, -watch, --watch.     Enables watch mode for development.")
+		// TODO: clean
+		// TODO: release
+	}
+
+	args_length := len(os.args)
+
+	// no args, just build with defaults
+	if args_length == 1 {
+		return
+	}
+
+	option := os.args[1]
+
+	if option == "-h" || option == "help" || option == "-help" || option == "--help" {
+		print_help_msg()
+		os.exit(0)
+	}
+
+	if option == "-w" || option == "watch" || option == "-watch" || option == "--watch" {
+		// TODO
+		log.error("Watch mode is not implemented yet.")
+		os.exit(1)
+	}
+
+	// unknown argument
+	fmt.printfln("Unknown argument: \"%v\"", option)
+	fmt.println()
+	print_help_msg()
+
+	os.exit(0)
 }
 
 rebuild_self_if_needed :: proc(file_path: string) {

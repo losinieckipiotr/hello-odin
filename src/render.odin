@@ -139,7 +139,7 @@ render_records :: proc(files: [dynamic]FileEntry) {
 	}
 }
 
-mainLoop :: proc(files: [dynamic]FileEntry) {
+render :: proc(files: [dynamic]FileEntry) {
 	rl.BeginDrawing()
 	defer rl.EndDrawing()
 
