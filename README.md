@@ -2,8 +2,14 @@
 
 Basic file manager written in Odin language.
 
-Build and run:
+Bootstrap project:
 
 ```sh
-./start.sh
+odin run -file --keep-executable ./first.odin
+```
+
+Then start:
+
+```sh
+./first
 ```
