@@ -8,8 +8,14 @@ Bootstrap project:
 odin run -file --keep-executable ./first.odin
 ```
 
-Then start:
+After first succesfull build use:
 
 ```sh
 ./first
+```
+
+Print more build options:
+
+```sh
+./first -h
 ```

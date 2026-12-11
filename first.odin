@@ -9,7 +9,7 @@ import "core:os"
 import "core:strings"
 import "core:time"
 
-LOG_LEVEL :: log.Level.Warning
+LOG_LEVEL :: log.Level.Debug
 
 main :: proc() {
 	context.logger = log.create_console_logger(LOG_LEVEL, log.Options{.Level, .Terminal_Color})

@@ -16,11 +16,15 @@ import stbsp "vendor:stb/sprintf"
 import fsw "../vendor/odin-fsw"
 
 TRACK_MEMORY :: true
+
 when ODIN_OPTIMIZATION_MODE == .Speed {
 	LOG_LEVEL: runtime.Logger_Level : runtime.Logger_Level.Error
 } else {
 	LOG_LEVEL: runtime.Logger_Level : runtime.Logger_Level.Debug
 }
+
+RAYLIB_LOG_LEVEL: rl.TraceLogLevel : rl.TraceLogLevel.WARNING
+
 // TODO: start debugger from src
 // DEBUGGER :: true
 
@@ -60,7 +64,7 @@ init_raylib_window :: proc() {
 	when ODIN_OPTIMIZATION_MODE == .Speed {
 		rl.SetTraceLogLevel(.NONE)
 	} else {
-		rl.SetTraceLogLevel(.ALL)
+		rl.SetTraceLogLevel(RAYLIB_LOG_LEVEL)
 
 		// save context to global variable for raylib logger
 		global_context = context
