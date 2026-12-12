@@ -10,7 +10,7 @@ import "core:strings"
 import "core:sys/posix"
 import "core:time"
 
-LOG_LEVEL :: log.Level.Debug
+LOG_LEVEL :: log.Level.Warning
 SOURCE_FILES_CHANGED_EXIT_CODE :: 67
 
 GlobalState :: struct {
@@ -39,8 +39,9 @@ _main :: proc(loc := #caller_location) {
 	do_rebuild := true
 
 	for do_rebuild {
-		log.warn("Build and run project")
+		log.info("Build and run project")
 
+		// TODO: in watch mode we should not kill app?
 		status: i32
 		if global_state.watch {
 			status = run_cmd({"odin", "run", "./src", "-debug", "--", "watch"})
@@ -48,7 +49,7 @@ _main :: proc(loc := #caller_location) {
 			status = run_cmd({"odin", "run", "./src", "-debug", "--"})
 		}
 
-		log.warn("App exited with status:", status)
+		log.info("App exited with status:", status)
 
 		if status != SOURCE_FILES_CHANGED_EXIT_CODE {
 			do_rebuild = false

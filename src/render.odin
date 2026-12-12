@@ -9,10 +9,12 @@ import time "core:time"
 
 import rl "vendor:raylib"
 
+LINE_HEIGHT :: 1.5
+
 // UI state
 show_message_box := false
 
-print_fps_in_window_title :: proc() {
+render_fps_in_window_title :: proc() {
 	fps := rl.GetFPS()
 	frame_time_ms := rl.GetFrameTime() * 1000
 
@@ -24,21 +26,19 @@ print_fps_in_window_title :: proc() {
 	rl.SetWindowTitle(fpsText)
 }
 
-clear_bg_and_render_window_border :: proc() {
-	rl.ClearBackground({0x1f, 0x1f, 0x1f, 0xff})
+render_background :: proc() {
+	rl.ClearBackground({0x3f, 0x3f, 0x9f, 0xff})
+	// rl.ClearBackground(rl.WHITE)
+}
 
-	window_width := rl.GetScreenWidth()
-	window_height := rl.GetScreenHeight()
-	window_padding := global_app_config.padding
-
-	window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
-
-	// rl.DrawRectangleRoundedLinesEx(window_border, 0.05, 10, f32(window_padding), rl.WHITE)
-	rl.DrawRectangleLinesEx(window_border, f32(window_padding), rl.WHITE)
+get_text_y :: proc(padding: i32, index: i32, font_size: f32) -> f32 {
+	// return f32(2 * padding) + (f32(index) * font_size * LINE_HEIGHT)
+	return f32((f32(padding) * LINE_HEIGHT) + f32(get_stripe_height(font_size) * index))
+	// return f32(f32(index) * font_size) + auto_cast padding
 }
 
 render_records :: proc(files: [dynamic]FileEntry) {
-	LINE_HEIGHT :: 1.25
+
 
 	padding := global_app_config.padding
 	font_size := f32(global_app_config.font_size)
@@ -109,22 +109,7 @@ render_records :: proc(files: [dynamic]FileEntry) {
 		)
 
 		text_x := f32(2 * padding)
-		text_y := f32(2 * padding) + (f32(line_idx) * font_size * LINE_HEIGHT)
-
-		if line_idx % 2 == 0 {
-			text_size := rl.MeasureTextEx(global_roboto_font, c_record_info, f32(font_size), 0)
-
-			text_size_x := window_width - 2 * padding
-			text_size_y := text_size[1]
-
-			rl.DrawRectangle(
-				cast(i32)text_x - padding,
-				cast(i32)text_y,
-				text_size_x,
-				cast(i32)text_size_y,
-				rl.BLACK,
-			)
-		}
+		text_y := get_text_y(padding, line_idx, font_size)
 
 		rl.DrawTextEx(
 			global_roboto_font,
@@ -139,18 +124,57 @@ render_records :: proc(files: [dynamic]FileEntry) {
 	}
 }
 
+get_stripe_height :: proc(font_size: f32) -> i32 {
+	return i32(font_size + (font_size / 2))
+}
+
+renderStripes :: proc(index: i32) {
+	window_width := rl.GetScreenWidth()
+	window_height := rl.GetScreenHeight()
+	padding := global_app_config.padding
+	font_size := f32(global_app_config.font_size)
+
+
+	text_y := get_text_y(padding, index, font_size)
+	next_text_y := get_text_y(padding, index + 1, font_size)
+
+	stripe_height := get_stripe_height(font_size)
+
+
+	rl.DrawRectangle(
+		padding,
+		i32(text_y) - padding / 2,
+		window_width - 2 * padding,
+		stripe_height,
+		index % 2 == 0 ? rl.BLACK : {0x1f, 0x1f, 0x1f, 0xFF},
+	)
+}
+
 render :: proc(files: [dynamic]FileEntry) {
 	rl.BeginDrawing()
 	defer rl.EndDrawing()
 
-	print_fps_in_window_title()
-	clear_bg_and_render_window_border()
-	render_records(files)
-
 	window_width := rl.GetScreenWidth()
 	window_height := rl.GetScreenHeight()
+
+	render_fps_in_window_title()
+	render_background()
+
+	stripe_height := get_stripe_height(f32(global_app_config.font_size))
+	max_screen_stripes := min(window_height / stripe_height, i32(len(files)))
+	// max_screen_stripes := window_height / stripe_height
+
+	for i in 0 ..< max_screen_stripes {
+		renderStripes(i)
+	}
+
+	render_records(files)
+
+
 	padding := global_app_config.padding
 
+	window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
+	rl.DrawRectangleLinesEx(window_border, f32(padding), rl.WHITE)
 
 	if rl.GuiButton(
 		{

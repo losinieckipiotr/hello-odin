@@ -1,12 +1,12 @@
 {
   "editor.formatOnSave": true,
-  "cSpell.enabled": false,
   "cSpell.words": [
     "cstring",
     "debugf",
     "eprintfln",
     "errorf",
     "execvp",
+    "fini",
     "giga",
     "HIGHDPI",
     "libc",
@@ -21,6 +21,7 @@
     "tera",
     "tprint",
     "tprintf",
+    "unmarshal",
     "vmem",
     "vsnprintf"
   ]

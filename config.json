@@ -1,9 +1,11 @@
 {
-	"window_width": 801,
-	"window_height": 601,
+	"window_width": 692,
+	"window_height": 527,
+	"window_position_x": 1063,
+	"window_position_y": 175,
 	"is_maximized": false,
 	"window_title": "Hello Raylib!",
 	"target_fps": 0,
-	"padding": 10,
-	"font_size": 18
+	"padding": 7,
+	"font_size": 14
 }

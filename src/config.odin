@@ -7,24 +7,28 @@ import "core:strings"
 
 import fsw "../vendor/odin-fsw"
 
-DEFAULT_WINDOW_WIDTH :: 800
-DEFAULT_WINDOW_HEIGHT :: 600
+DEFAULT_WINDOW_WIDTH :: 600
+DEFAULT_WINDOW_HEIGHT :: 480
+DEFAULT_WINDOW_POSITION_X :: 0
+DEFAULT_WINDOW_POSITION_Y :: 0
 DEFAULT_WINDOW_TITLE :: "Hello Raylib"
 DEFAULT_TARGET_FPS :: 0
-DEFAULT_PADDING :: 5
-DEFAULT_FONT_SIZE :: 16
+DEFAULT_PADDING :: 7
+DEFAULT_FONT_SIZE :: 14
 
 CONFIG_FILE_NAME :: "config.json"
 
 App_Config :: struct {
-	window_width:  i32,
-	window_height: i32,
+	window_width:      i32,
+	window_height:     i32,
+	window_position_x: i32,
+	window_position_y: i32,
 	// TODO: maybe is not needed
-	is_maximized:  bool,
-	window_title:  string,
-	target_fps:    i32,
-	padding:       i32,
-	font_size:     i32,
+	is_maximized:      bool,
+	window_title:      string,
+	target_fps:        i32,
+	padding:           i32,
+	font_size:         i32,
 }
 
 global_app_config := App_Config{}
@@ -52,8 +56,8 @@ save_app_config :: proc() {
 	json_data, err := json.marshal(global_app_config, {pretty = true})
 	defer delete(json_data)
 
-	werr := os.write_entire_file(CONFIG_FILE_NAME, json_data)
-	if werr != nil {
+	write_error := os.write_entire_file(CONFIG_FILE_NAME, json_data)
+	if write_error != nil {
 		log.error("Failed to write", CONFIG_FILE_NAME)
 		os.exit(1)
 	}
@@ -86,6 +90,8 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 
 	global_cfg.window_width = def_int(cfg.window_width, DEFAULT_WINDOW_WIDTH)
 	global_cfg.window_height = def_int(cfg.window_height, DEFAULT_WINDOW_HEIGHT)
+	global_cfg.window_position_x = def_int(cfg.window_position_x, DEFAULT_WINDOW_POSITION_X)
+	global_cfg.window_position_y = def_int(cfg.window_position_y, DEFAULT_WINDOW_POSITION_Y)
 
 	global_cfg.is_maximized = def_bool(cfg.is_maximized, false)
 
