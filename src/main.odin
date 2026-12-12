@@ -15,26 +15,37 @@ import stbsp "vendor:stb/sprintf"
 
 import fsw "../vendor/odin-fsw"
 
+/* CONSTANT VALUES ************************************************************/
+
+// DEBUGGER :: true // TODO: start debugger from src
+SOURCE_FILES_CHANGED_EXIT_CODE :: 67
 TRACK_MEMORY :: true
-
-when ODIN_OPTIMIZATION_MODE == .Speed {
-	LOG_LEVEL: runtime.Logger_Level : runtime.Logger_Level.Error
-} else {
-	LOG_LEVEL: runtime.Logger_Level : runtime.Logger_Level.Debug
-}
-
+LOG_LEVEL_RELEASE :: runtime.Logger_Level.Error
+LOG_LEVEL_DEBUG :: runtime.Logger_Level.Debug
 RAYLIB_LOG_LEVEL: rl.TraceLogLevel : rl.TraceLogLevel.WARNING
+/******************************************************************************/
 
-// TODO: start debugger from src
-// DEBUGGER :: true
+/* GLOBAL STATE ***************************************************************/
+
+global_roboto_font: rl.Font
+global_watch_source_files := false
+global_exit_code: int = 0
+/******************************************************************************/
+
+/* WHEN STATEMENTS ************************************************************/
+when ODIN_OPTIMIZATION_MODE == .Speed {
+	LOG_LEVEL: runtime.Logger_Level : LOG_LEVEL_RELEASE
+} else {
+	LOG_LEVEL: runtime.Logger_Level : LOG_LEVEL_DEBUG
+}
 
 when ODIN_OPTIMIZATION_MODE != .Speed {
 	global_context: runtime.Context
 }
-
-global_roboto_font: rl.Font
+/******************************************************************************/
 
 main :: proc() {
+	// TODO: try move it to _main, maybe i can use "when"?
 	if TRACK_MEMORY {
 		track: mem.Tracking_Allocator
 		mem.tracking_allocator_init(&track, context.allocator)
@@ -56,6 +67,13 @@ main :: proc() {
 
 		_main()
 	}
+}
+
+@(fini)
+shutdown :: proc "contextless" () {
+	context = runtime.default_context()
+	fmt.println("Terminating the program.")
+	os.exit(global_exit_code)
 }
 
 init_raylib_window :: proc() {
@@ -141,8 +159,12 @@ init_raylib_window :: proc() {
 _main :: proc() {
 	context.logger = log.create_console_logger()
 	defer log.destroy_console_logger(context.logger)
-
 	context.logger.lowest_level = LOG_LEVEL
+
+	if len(os.args) == 2 && os.args[1] == "watch" {
+		log.warn("WATCH MODE ENABLED")
+		global_watch_source_files = true
+	}
 
 	app_config_init()
 	defer app_config_destroy()
@@ -155,7 +177,7 @@ _main :: proc() {
 	init_raylib_window()
 	defer rl.CloseWindow()
 
-	// file watchers /////////////////////////////////////////////////////////////
+	/* file watchers ************************************************************/
 	watcher_config_file := watch_config_file()
 	defer {
 		fsw.destroy(watcher_config_file)
@@ -163,17 +185,35 @@ _main :: proc() {
 		// and config file watcher is destroyed
 		defer save_app_config()
 	}
-	watcher_src_files := watch_src_files()
-	defer fsw.destroy(watcher_src_files)
-	//////////////////////////////////////////////////////////////////////////////
+
+	when ODIN_OPTIMIZATION_MODE != .Speed {
+		watcher_src_files: Maybe(fsw.Watcher_Recursive)
+		defer if watcher_src_files != nil {
+			fsw.destroy(watcher_src_files.?)
+		}
+
+		if global_watch_source_files {
+			watcher_src_files = watch_src_files()
+		}
+	}
+	/****************************************************************************/
 
 	global_roboto_font = load_font()
 	defer rl.UnloadFont(global_roboto_font)
 
 	for !rl.WindowShouldClose() {
 		// TODO: set temp_allocator as default context allocator?
+
 		handle_config_events(&watcher_config_file)
-		handle_src_files_events(&watcher_src_files)
+		when ODIN_OPTIMIZATION_MODE != .Speed {
+			if watcher_src_files != nil {
+				source_files_changed := handle_src_files_events(&watcher_src_files.?)
+				if source_files_changed {
+					global_exit_code = 67
+					break
+				}
+			}
+		}
 		handle_resize()
 		handle_keyboard()
 		render(files)
@@ -217,12 +257,22 @@ handle_config_events :: proc(watcher: ^fsw.Watcher_File) {
 	}
 }
 
-handle_src_files_events :: proc(watcher: ^fsw.Watcher_Recursive) {
+/*
+Checks if source files changed.
+
+Retruns:
+- true when source files changed and we should exit with special code.
+- false whe there were no events
+*/
+handle_src_files_events :: proc(watcher: ^fsw.Watcher_Recursive) -> bool {
 	events := fsw.get_events(watcher, context.temp_allocator)
 
 	for event in events {
 		log.debugf("Src files event %#v:", event)
+		return true
 	}
+
+	return false
 }
 
 handle_resize :: proc() {
