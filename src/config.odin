@@ -1,4 +1,4 @@
-package main
+package hello
 
 import "core:encoding/json"
 import "core:log"

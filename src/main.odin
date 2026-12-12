@@ -1,19 +1,21 @@
-package main
+package hello
 
+import fsw "../vendor/odin-fsw"
 import "base:runtime"
-
 import "core:c"
 import "core:fmt"
 import "core:log"
 import "core:mem"
 import vmem "core:mem/virtual"
+import "core:nbio"
 import "core:os"
 import "core:strings"
-
+import "core:sync"
+import "core:sync/chan"
+import "core:thread"
+import "core:time"
 import rl "vendor:raylib"
 import stbsp "vendor:stb/sprintf"
-
-import fsw "../vendor/odin-fsw"
 
 /* CONSTANT VALUES ************************************************************/
 
@@ -29,9 +31,10 @@ RAYLIB_LOG_LEVEL: rl.TraceLogLevel : rl.TraceLogLevel.WARNING
 /* GLOBAL STATE ***************************************************************/
 
 global_context: runtime.Context
-global_font: rl.Font
+global_font: Maybe(rl.Font)
 global_watch_source_files := false
 global_exit_code: int = 0
+global_files: [dynamic]FileEntry = {}
 /******************************************************************************/
 
 main :: proc() {
@@ -76,17 +79,25 @@ _main :: proc() {
 		global_watch_source_files = true
 	}
 
+	err := nbio.acquire_thread_event_loop()
+	defer nbio.release_thread_event_loop()
+	assert(err == nil)
+
+	// note: this stays sync for now because we must get data before mainLoop
 	app_config_init()
 	defer app_config_destroy()
 
+	init_raylib_window()
+	defer rl.CloseWindow()
+
+	// TODO: load non blocking
+	// it would be nice to just read it in other thread
 	files := load_home_directory()
 	defer if TRACK_MEMORY {
 		destroy_files(files)
 	}
 
-	init_raylib_window()
-	defer rl.CloseWindow()
-
+	// TODO: use single event loop?
 	/* file watchers ************************************************************/
 	watcher_config_file := watch_config_file()
 	defer {
@@ -108,11 +119,26 @@ _main :: proc() {
 	}
 	/****************************************************************************/
 
-	global_font = font_load_default_system(global_app_config.font_size)
-	defer rl.UnloadFont(global_font)
+
+	font_load_roboto_nb(global_app_config.font_size)
+	defer {
+		if global_font != nil {
+			rl.UnloadFont(global_font.?)
+		}
+	}
+
+	log.debug("main current_thread_id", sync.current_thread_id())
 
 	for !rl.WindowShouldClose() {
 		// TODO: set temp_allocator as default context allocator?
+
+		// Note that it is probably not good to run your event loop bound by the frame rate.
+		// There is this cool story about GTA5, which does this, and people had to develop a mod
+		// that turned off vsync during loading screens (causing much more fps) which would speed
+		// up the event loop and make the loading screen go by much faster.
+		if err := nbio.tick(timeout = 0); err != nil {
+			log.errorf("nbio.tick error: %v", err)
+		}
 
 		handle_config_events(&watcher_config_file)
 		when ODIN_OPTIMIZATION_MODE != .Speed {
@@ -129,7 +155,8 @@ _main :: proc() {
 		handle_resize()
 		handle_keyboard()
 
-		render(files)
+		render()
+
 		free_all(context.temp_allocator)
 	}
 }
@@ -202,14 +229,6 @@ init_raylib_window :: proc() {
 
 	target_fps := global_app_config.target_fps
 
-	log.debug(
-		"Initializing window with width:",
-		w_w,
-		"height:",
-		w_h,
-		"title:",
-		global_app_config.window_title,
-	)
 	rl.InitWindow(w_w, w_h, w_title)
 
 	rl.SetTargetFPS(target_fps)
@@ -221,6 +240,7 @@ init_raylib_window :: proc() {
 		)
 	}
 }
+
 
 watch_src_files :: proc() -> fsw.Watcher_Recursive {
 	watcher, err := fsw.watch_dir_recursive("src")

@@ -1,3 +1,5 @@
 # TODO
 
-- [ ] zapisać pozycję okna w config i otworzyć okno w tym miejscu
+- [ ] creating build folder and running binary from there
+- [ ] in watch mode we should first try to build the app and only if it was
+      sucessfull we can kill current application process

@@ -1,4 +1,4 @@
-package main
+package hello
 
 import "core:c"
 import "core:fmt"
@@ -38,7 +38,10 @@ get_text_y :: proc(padding: i32, index: i32, font_size: f32) -> f32 {
 }
 
 render_records :: proc(files: [dynamic]FileEntry) {
-
+	if global_font == nil {
+		return
+	}
+	font := global_font.?
 
 	padding := global_app_config.padding
 	font_size := f32(global_app_config.font_size)
@@ -111,7 +114,7 @@ render_records :: proc(files: [dynamic]FileEntry) {
 		text_x := f32(2 * padding)
 		text_y := get_text_y(padding, line_idx, font_size)
 
-		rl.DrawTextEx(global_font, c_record_info, {text_x, text_y}, f32(font_size), 0, rl.WHITE)
+		rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, rl.WHITE)
 
 		line_idx += 1
 	}
@@ -143,7 +146,7 @@ renderStripes :: proc(index: i32) {
 	)
 }
 
-render :: proc(files: [dynamic]FileEntry) {
+render :: proc() {
 	rl.BeginDrawing()
 	defer rl.EndDrawing()
 
@@ -152,6 +155,8 @@ render :: proc(files: [dynamic]FileEntry) {
 
 	render_fps_in_window_title()
 	render_background()
+
+	files := global_files
 
 	stripe_height := get_stripe_height(f32(global_app_config.font_size))
 	max_screen_stripes := min(window_height / stripe_height, i32(len(files)))

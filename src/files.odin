@@ -1,6 +1,8 @@
-package main
+package hello
 
+import "core:fmt"
 import "core:log"
+import "core:nbio"
 import "core:os"
 import "core:strings"
 import "core:time"
@@ -20,20 +22,21 @@ destroy_files :: proc(files: [dynamic]FileEntry) {
 }
 
 load_home_directory :: proc() -> [dynamic]FileEntry {
-	log.debug("Loading files from \"/Users/piotrlosiniecki\"")
+	directory :: "/Users/piotrlosiniecki"
+	log.debug("Loading files from\"", directory, "\"")
 
-	f, open_err := os.open("/Users/piotrlosiniecki")
+	dir_handle, open_err := os.open(directory)
 	if open_err != nil {
 		log.errorf("Could not open directory for reading: %v", open_err)
 		os.exit(1)
 	}
-	defer os.close(f)
+	defer os.close(dir_handle)
 
 	entries: []os.File_Info
 	defer os.file_info_slice_delete(entries, context.allocator)
 
 	read_err: os.Error
-	entries, read_err = os.read_all_directory(f, context.allocator)
+	entries, read_err = os.read_all_directory(dir_handle, context.allocator)
 
 	file_entries := make([dynamic]FileEntry)
 
