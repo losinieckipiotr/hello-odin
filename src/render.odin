@@ -111,14 +111,7 @@ render_records :: proc(files: [dynamic]FileEntry) {
 		text_x := f32(2 * padding)
 		text_y := get_text_y(padding, line_idx, font_size)
 
-		rl.DrawTextEx(
-			global_roboto_font,
-			c_record_info,
-			{text_x, text_y},
-			f32(font_size),
-			0,
-			rl.WHITE,
-		)
+		rl.DrawTextEx(global_font, c_record_info, {text_x, text_y}, f32(font_size), 0, rl.WHITE)
 
 		line_idx += 1
 	}

@@ -22,26 +22,16 @@ SOURCE_FILES_CHANGED_EXIT_CODE :: 67
 TRACK_MEMORY :: true
 LOG_LEVEL_RELEASE :: runtime.Logger_Level.Error
 LOG_LEVEL_DEBUG :: runtime.Logger_Level.Debug
+LOG_LEVEL :: LOG_LEVEL_RELEASE when ODIN_OPTIMIZATION_MODE == .Speed else LOG_LEVEL_DEBUG
 RAYLIB_LOG_LEVEL: rl.TraceLogLevel : rl.TraceLogLevel.WARNING
 /******************************************************************************/
 
 /* GLOBAL STATE ***************************************************************/
 
-global_roboto_font: rl.Font
+global_context: runtime.Context
+global_font: rl.Font
 global_watch_source_files := false
 global_exit_code: int = 0
-/******************************************************************************/
-
-/* WHEN STATEMENTS ************************************************************/
-when ODIN_OPTIMIZATION_MODE == .Speed {
-	LOG_LEVEL: runtime.Logger_Level : LOG_LEVEL_RELEASE
-} else {
-	LOG_LEVEL: runtime.Logger_Level : LOG_LEVEL_DEBUG
-}
-
-when ODIN_OPTIMIZATION_MODE != .Speed {
-	global_context: runtime.Context
-}
 /******************************************************************************/
 
 main :: proc() {
@@ -72,7 +62,7 @@ main :: proc() {
 @(fini)
 shutdown :: proc "contextless" () {
 	context = runtime.default_context()
-	fmt.println("Terminating the program.")
+
 	os.exit(global_exit_code)
 }
 
@@ -118,8 +108,8 @@ _main :: proc() {
 	}
 	/****************************************************************************/
 
-	global_roboto_font = load_font()
-	defer rl.UnloadFont(global_roboto_font)
+	global_font = font_load_default_system(global_app_config.font_size)
+	defer rl.UnloadFont(global_font)
 
 	for !rl.WindowShouldClose() {
 		// TODO: set temp_allocator as default context allocator?
@@ -242,15 +232,6 @@ watch_src_files :: proc() -> fsw.Watcher_Recursive {
 	return watcher
 }
 
-load_font :: proc() -> rl.Font {
-	font_size := global_app_config.font_size
-	// for now load font with double the configured font size
-	roboto_font := rl.LoadFontEx("resources/Roboto-Regular.ttf", font_size * 2, nil, 0)
-
-	rl.SetTextureFilter(roboto_font.texture, .BILINEAR)
-
-	return roboto_font
-}
 
 handle_config_events :: proc(watcher: ^fsw.Watcher_File) {
 	events := fsw.get_events(watcher, context.temp_allocator)

@@ -21,16 +21,11 @@ global_state := GlobalState {
 	watch = false,
 }
 
+file_path :: #file
+
 main :: proc() {
 	context.logger = log.create_console_logger(LOG_LEVEL, log.Options{.Level, .Terminal_Color})
 	defer log.destroy_console_logger(context.logger)
-
-	// we must nest the main logic inside another function to get file path
-	_main()
-}
-
-_main :: proc(loc := #caller_location) {
-	file_path := loc.file_path
 
 	cli()
 
@@ -113,6 +108,7 @@ rebuild_self_if_needed :: proc(file_path: string) {
 	}
 
 	binary_path := os.args[0]
+	// TODO: check if current binary ends with .old to recover gracefully
 	old_binary_path := strings.concatenate({binary_path, ".old"})
 
 	log.info("Renaming", binary_path, "to", old_binary_path)
@@ -153,14 +149,14 @@ should_rebuild_self :: proc(source_path: string) -> bool {
 
 	binary_stat, err := os.stat(binary_path, context.allocator)
 	if err != nil {
-		log.error("Failed to stat file:", binary_path)
-		print_error_and_exit(err)
+		log.errorf("Failed to stat file: %v with error: %#v", binary_path, err)
+		os.exit(1)
 	}
 
 	source_stat, err_source := os.stat(source_path, context.allocator)
 	if err_source != nil {
-		log.error("Failed to stat file:", source_path)
-		print_error_and_exit(err_source)
+		log.errorf("Failed to stat file: %v with error: %#v", source_path, err)
+		os.exit(1)
 	}
 
 	diff := time.diff(source_stat.modification_time, binary_stat.modification_time)
@@ -228,9 +224,4 @@ run_cmd :: proc(command: []string) -> i32 {
 			}
 		}
 	}
-}
-
-print_error_and_exit :: proc(err: os.Error) {
-	log.errorf("Error: %#v", err)
-	os.exit(1)
 }
