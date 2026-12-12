@@ -3,6 +3,7 @@ package hello
 import fsw "../vendor/odin-fsw"
 import "base:runtime"
 import "core:c"
+import "core:container/xar"
 import "core:fmt"
 import "core:log"
 import "core:mem"
@@ -36,6 +37,18 @@ global_watch_source_files := false
 global_exit_code: int = 0
 global_files: [dynamic]FileEntry = {}
 /******************************************************************************/
+
+Server :: struct {
+	socket:      nbio.TCP_Socket,
+	// Xar is used in favor of `[dynamic]Connection` so pointers are stable.
+	connections: xar.Array(Connection, 4),
+}
+
+Connection :: struct {
+	server: ^Server,
+	sock:   nbio.TCP_Socket,
+	buf:    [50]byte,
+}
 
 main :: proc() {
 	// TODO: try move it to _main, maybe i can use "when"?
@@ -92,9 +105,9 @@ _main :: proc() {
 
 	// TODO: load non blocking
 	// it would be nice to just read it in other thread
-	files := load_home_directory()
+	global_files = load_home_directory()
 	defer if TRACK_MEMORY {
-		destroy_files(files)
+		destroy_files(global_files)
 	}
 
 	// TODO: use single event loop?
@@ -115,6 +128,62 @@ _main :: proc() {
 
 		if global_watch_source_files {
 			watcher_src_files = watch_src_files()
+		}
+
+		PORT :: 1234
+		server: Server
+		defer {
+			xar.array_destroy(&server.connections)
+		}
+		socket, listen_err := nbio.listen_tcp({nbio.IP4_Any, PORT})
+		fmt.assertf(listen_err == nil, "Error listening on localhost:1234: %v", listen_err)
+		server.socket = socket
+
+		nbio.accept_poly(socket, &server, on_accept)
+
+		on_accept :: proc(op: ^nbio.Operation, server: ^Server) {
+			fmt.assertf(op.accept.err == nil, "Error accepting a connection: %v", op.accept.err)
+
+			log.debug("New connection")
+
+			nbio.accept_poly(server.socket, server, on_accept)
+
+			connection, alloc_err := xar.push_back_elem_and_get_ptr(
+				&server.connections,
+				Connection{server = server, sock = op.accept.client},
+			)
+			assert(alloc_err == nil)
+
+			nbio.recv_poly(op.accept.client, {connection.buf[:]}, connection, on_recv)
+		}
+
+		on_recv :: proc(op: ^nbio.Operation, connection: ^Connection) {
+			fmt.assertf(op.recv.err == nil, "Error receiving from client: %v", op.recv.err)
+
+			log.debug("Recived data size:", op.recv.received)
+
+			if op.recv.received == 0 {
+				// NOTE: leaking `connection`.
+				log.debug("Disconnected")
+				nbio.close(connection.sock)
+				return
+			}
+
+			nbio.send_poly(
+				connection.sock,
+				{connection.buf[:op.recv.received]},
+				connection,
+				on_sent,
+			)
+		}
+
+		on_sent :: proc(op: ^nbio.Operation, connection: ^Connection) {
+			fmt.assertf(op.send.err == nil, "Error sending to client: %v", op.send.err)
+
+			log.debug("Sent data back:", op.send.sent)
+
+			// Accept the next message, to then ultimately echo back again.
+			nbio.recv_poly(connection.sock, {connection.buf[:]}, connection, on_recv)
 		}
 	}
 	/****************************************************************************/
