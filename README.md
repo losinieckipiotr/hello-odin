@@ -5,16 +5,16 @@ Basic file manager written in Odin language.
 Bootstrap project:
 
 ```sh
-odin run -file --keep-executable ./first.odin
+odin build -file -debug --keep-executable ./first.odin
 ```
 
-After first succesfull build use:
+Then to run and build project use:
 
 ```sh
 ./first
 ```
 
-Print more build options:
+See more build options:
 
 ```sh
 ./first -h

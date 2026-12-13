@@ -5,10 +5,18 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Launch",
+      "name": "hello",
       "type": "lldb",
       "request": "launch",
       "program": "${workspaceRoot}/hello",
+      "args": [],
+      "cwd": "${workspaceRoot}"
+    },
+    {
+      "name": "first",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceRoot}/first",
       "args": [],
       "cwd": "${workspaceRoot}"
     },
@@ -17,6 +25,6 @@
       "type": "lldb",
       "request": "attach",
       "pid": "${command:pickProcess}" // Or pickMyProcess for only processes for the current user.
-    }
+    },
   ]
 }

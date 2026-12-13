@@ -10,24 +10,26 @@ import "core:strings"
 import "core:sys/posix"
 import "core:time"
 
+FILE_PATH :: #file
+
 LOG_LEVEL :: log.Level.Warning
-SOURCE_FILES_CHANGED_EXIT_CODE :: 67
-BUILD_DIR :: "build"
+
+BUILD_DIR_NAME :: "build"
+SOURCE_FILES_DIR_NAME :: "src"
 APP_BIN_NAME :: "hello"
+
 CLEAN_BUILD_DIR :: false
-SOURCE_FILES_DIR :: "src"
 
 GlobalState :: struct {
 	watch: bool,
 }
 
-global_state := GlobalState {
+global_state: GlobalState = {
 	watch = false,
 }
 
-file_path :: #file
-
 main :: proc() {
+	/****************************************************************************/
 	context.logger = log.create_console_logger(
 		LOG_LEVEL,
 		log.Options{.Level, .Terminal_Color, .Short_File_Path, .Line},
@@ -35,6 +37,34 @@ main :: proc() {
 	defer log.destroy_console_logger(context.logger)
 
 	cli()
+
+	rebuild_self_if_needed(FILE_PATH)
+
+	build_dir := resolve_build_dir()
+	defer delete(build_dir)
+
+	prepare_build_dir(build_dir, CLEAN_BUILD_DIR)
+
+	if global_state.watch {
+		watch_mode(build_dir)
+		return
+	}
+
+	status := build_application(build_dir)
+
+	if status != 0 {
+		log.debug("build failed")
+	} else {
+		status_maybe, _ := run_application(false)
+		assert(
+			status_maybe != nil,
+			"we should always get child exit status when not in watch mode",
+		)
+		log.info("App exited with status:", status)
+	}
+
+	return
+	/****************************************************************************/
 
 	cli :: proc() {
 		// TODO: there is standard odni lib for this
@@ -86,271 +116,269 @@ main :: proc() {
 		os.exit(0)
 	}
 
-	rebuild_self_if_needed(file_path)
+	rebuild_self_if_needed :: proc(file_path: string) {
+		log.debug("rebuild_self_if_needed")
 
-	prepare_build_dir()
 
-	prepare_build_dir :: proc() {
-		buid_dir := string(BUILD_DIR)
-		buid_dir = strings.concatenate({"./", buid_dir})
+		if !should_rebuild_self(file_path) {
+			log.debug("No need to rebuild self")
+			return
+		}
 
-		create_build_dir :: proc() {
-			log.info("creating build directory")
-			err := os.make_directory(BUILD_DIR)
+		should_rebuild_self :: proc(source_path: string) -> bool {
+			log.debug("should_rebuild_self:", source_path)
+			binary_path := os.args[0]
+
+			binary_stat, err := os.stat(binary_path, context.allocator)
+			if err != nil {
+				log.errorf("Failed to stat file: %v with error: %v", binary_path, err)
+				os.exit(1)
+			}
+
+			source_stat, err_source := os.stat(source_path, context.allocator)
+			if err_source != nil {
+				log.errorf("Failed to stat file: %v with error: %v", source_path, err)
+				os.exit(1)
+			}
+
+			diff := time.diff(source_stat.modification_time, binary_stat.modification_time)
+
+			log.debugf("source_stat: %v", source_stat.modification_time)
+			log.debugf("binary_stat: %v", binary_stat.modification_time)
+
+			result := source_stat.modification_time._nsec > binary_stat.modification_time._nsec
+
+			return result
+		}
+
+		binary_path := os.args[0]
+		// TODO: check if current binary ends with .old to recover gracefully
+		old_binary_path := strings.concatenate({binary_path, ".old"})
+
+		log.info("Renaming", binary_path, "to", old_binary_path)
+		// TODO: handle error
+		os.rename(binary_path, old_binary_path)
+
+		// TODO: pass current args
+		args_len := len(os.args)
+		if args_len > 1 {
+			log.error("not implemented passing args after rebuild")
+			os.exit(1)
+		}
+
+		build_cmd := [?]string{"odin", "build", "-debug", "-file", file_path}
+
+		log.info("Rebuilding with command:", strings.join(build_cmd[:], " "))
+		run_cmd(build_cmd[:])
+
+		// TODO: if build failed rename old binary back to original name
+
+		re_run_cmd := [?]string{binary_path}
+		log.info("Running rebuilt binary:", strings.join(re_run_cmd[:], " "))
+
+		run_cmd(re_run_cmd[:])
+
+		// TODO
+		// log.info("Removing old binary:", old_binary_path)
+		// // TODO: handle error
+		// os.remove(old_binary_path)
+
+		log.debug("Exiting from parent process after rebuilding self")
+		os.exit(0)
+	}
+
+	// rember to delete resolved_path
+	resolve_build_dir :: proc() -> string {
+		cwd, cwd_err := os.get_working_directory(context.allocator)
+		defer delete(cwd)
+		if cwd_err != nil {
+			log.error("faild to get working directory")
+			os.exit(1)
+		}
+
+		resolved_path, alloc_err := strings.join({cwd, BUILD_DIR_NAME, ""}, "/")
+		if alloc_err != nil {
+			log.error("failed to allocate memory %#c", alloc_err)
+			os.exit(1)
+		}
+
+		return resolved_path
+	}
+
+	prepare_build_dir :: proc(build_dir: string, clean: bool) {
+		if !os.is_dir(build_dir) {
+			create_build_dir(build_dir)
+		} else if clean {
+			fmt.printfln("removing build directory: %v", build_dir)
+			err := os.remove_all(build_dir)
+			if err != nil {
+				log.error("Failed to clean build directory")
+				os.exit(1)
+			}
+
+			create_build_dir(build_dir)
+		}
+
+		create_build_dir :: proc(build_dir: string) {
+			fmt.printfln("creating build directory: %v", build_dir)
+			err := os.make_directory(build_dir)
 
 			if (err != nil) {
 				log.error("failed to create build directory")
 				os.exit(1)
 			}
 		}
-
-		if !os.is_dir(BUILD_DIR) {
-
-			create_build_dir()
-		} else if CLEAN_BUILD_DIR {
-			log.info("cleaing build directory")
-			err := os.remove_all(buid_dir)
-			if err != nil {
-				log.error("Failed to clean build directory")
-				os.exit(1)
-			}
-
-			create_build_dir()
-		}
 	}
 
-	if global_state.watch {
-		watch_mode()
-	} else {
-		status := build_application()
-		if status != 0 {
-			log.debug("build failed")
-			return
-		}
+	watch_mode :: proc(build_dir: string) {
+		fmt.println("WATCH MODE")
 
-		status_maybe, _ := run_application(false)
-		assert(
-			status_maybe != nil,
-			"we should always get child exit status when not in watch mode",
-		)
-		log.info("App exited with status:", status)
-	}
-}
-
-rebuild_self_if_needed :: proc(file_path: string) {
-	log.debug("rebuild_self_if_needed")
-
-
-	if !should_rebuild_self(file_path) {
-		log.debug("No need to rebuild self")
-		return
-	}
-
-	should_rebuild_self :: proc(source_path: string) -> bool {
-		log.debug("should_rebuild_self:", source_path)
-		binary_path := os.args[0]
-
-		binary_stat, err := os.stat(binary_path, context.allocator)
-		if err != nil {
-			log.errorf("Failed to stat file: %v with error: %v", binary_path, err)
-			os.exit(1)
-		}
-
-		source_stat, err_source := os.stat(source_path, context.allocator)
-		if err_source != nil {
-			log.errorf("Failed to stat file: %v with error: %v", source_path, err)
-			os.exit(1)
-		}
-
-		diff := time.diff(source_stat.modification_time, binary_stat.modification_time)
-
-		log.debugf("source_stat: %v", source_stat.modification_time)
-		log.debugf("binary_stat: %v", binary_stat.modification_time)
-
-		result := source_stat.modification_time._nsec > binary_stat.modification_time._nsec
-
-		return result
-	}
-
-	binary_path := os.args[0]
-	// TODO: check if current binary ends with .old to recover gracefully
-	old_binary_path := strings.concatenate({binary_path, ".old"})
-
-	log.info("Renaming", binary_path, "to", old_binary_path)
-	// TODO: handle error
-	os.rename(binary_path, old_binary_path)
-
-	// TODO: pass current args
-	args_len := len(os.args)
-	if args_len > 1 {
-		log.error("not implemented passing args after rebuild")
-		os.exit(1)
-	}
-
-	build_cmd := [?]string{"odin", "build", "-file", file_path}
-
-	log.info("Rebuilding with command:", strings.join(build_cmd[:], " "))
-	run_cmd(build_cmd[:])
-
-	// TODO: if build failed rename old binary back to original name
-
-	re_run_cmd := [?]string{binary_path}
-	log.info("Running rebuilt binary:", strings.join(re_run_cmd[:], " "))
-
-	run_cmd(re_run_cmd[:])
-
-	// TODO
-	// log.info("Removing old binary:", old_binary_path)
-	// // TODO: handle error
-	// os.remove(old_binary_path)
-
-	log.debug("Exiting from parent process after rebuilding self")
-	os.exit(0)
-}
-
-
-build_application :: proc() -> i32 {
-	out_arg := strings.concatenate({"-out:", BUILD_DIR, APP_BIN_NAME})
-	status, _ := run_cmd({"odin", "build", "./src", "-debug", "-out:build/hello"})
-	if status == nil {
-		log.error("run_cmd should always return status when waiting")
-		os.exit(1)
-	}
-
-	return status.?
-}
-
-run_application :: proc(watch_mode: bool) -> (Maybe(i32), posix.pid_t) {
-	bin_path := strings.concatenate({"./", BUILD_DIR, "/", APP_BIN_NAME})
-
-	status, app_pid := run_cmd({bin_path}, watch_mode)
-
-	if !watch_mode && status == nil {
-		log.error("run_cmd should always return status when waiting")
-		os.exit(1)
-	}
-
-	return status, app_pid
-}
-
-watch_mode :: proc() {
-	fmt.println("WATCH MODE")
-
-	app_pid: Maybe(posix.pid_t)
-	for {
-		fmt.println("building application in watch mode...")
-		build_status := build_application()
-
-		if build_status != 0 {
-			log.debug("Build failed")
-		} else {
-			if app_pid == nil {
-				log.debug("first application start")
-				status_maybe, pid := run_application(true)
-				assert(status_maybe == nil, "run_application should not wait for child process")
-
-				app_pid = pid
-			} else {
-				log.debug("kill current child procces and restart")
-				if posix.kill(app_pid.?, .SIGTERM) == .FAIL {
-					log.error("Failed to signal child")
-					os.exit(1)
-				}
-
-				log.debug("wait for child process to exit")
-				app_status: i32
-				wpid := posix.waitpid(app_pid.?, &app_status, {.UNTRACED, .CONTINUED})
-				if wpid == -1 {
-					log.error("waitpid failure")
-					os.exit(1)
-				}
-				switch {
-				case posix.WIFEXITED(app_status):
-					log.debugf("Child exited with status: %v", posix.WEXITSTATUS(app_status))
-				case posix.WIFSIGNALED(app_status):
-					log.debugf("Child killed signal: %v", posix.WTERMSIG(app_status))
-				case posix.WIFSTOPPED(app_status):
-					log.debugf("Child stopped signal: %v", posix.WSTOPSIG(app_status))
-				case posix.WIFCONTINUED(app_status):
-					log.debugf("Child continued")
-				case:
-					// Should never happen.
-					log.warnf("unexpected status: %x", app_status)
-				}
-
-				log.debug("run application again")
-				status_maybe, pid := run_application(true)
-				assert(status_maybe == nil, "run_application should not wait for child process")
-				app_pid = pid
-			}
-		}
-
-		event := watch_source_files_or_app_exit(app_pid)
-
-		if event == WatchModeEvent.AppExited {
-			// TODO: print status?
-			fmt.println("application process stopped")
-			return
-		}
-	}
-
-	WatchModeEvent :: enum {
-		FilesChanged,
-		AppExited,
-	}
-
-	watch_source_files_or_app_exit :: proc(app_pid: Maybe(posix.pid_t)) -> WatchModeEvent {
-		// TODO: resolve path
-		fmt.println("watching source files at:", SOURCE_FILES_DIR)
-
-		watcher := watch_src_files()
-		defer fsw.destroy(watcher)
-
-		watch_src_files :: proc() -> fsw.Watcher_Recursive {
-			watcher, err := fsw.watch_dir_recursive(SOURCE_FILES_DIR)
-			if err != nil {
-				log.error("Failed to watch src directory:", err)
-				os.exit(1)
-			}
-
-			return watcher
-		}
-
+		app_pid: Maybe(posix.pid_t)
 		for {
-			log.debug("checking if we have file events")
-			events := fsw.get_events(&watcher, context.temp_allocator)
+			fmt.println("building application in watch mode...")
+			build_status := build_application(build_dir)
 
-			changed := false
-			for event in events {
-				log.debugf("Src files event %v:", event)
-				changed = true
-				return WatchModeEvent.FilesChanged
+			if build_status != 0 {
+				log.debug("Build failed")
+			} else {
+				if app_pid == nil {
+					log.debug("first application start")
+					status_maybe, pid := run_application(true)
+					assert(
+						status_maybe == nil,
+						"run_application should not wait for child process",
+					)
+
+					app_pid = pid
+				} else {
+					log.debug("kill current child procces and restart")
+					if posix.kill(app_pid.?, .SIGTERM) == .FAIL {
+						log.error("Failed to signal child")
+						os.exit(1)
+					}
+
+					log.debug("wait for child process to exit")
+					app_status: i32
+					wpid := posix.waitpid(app_pid.?, &app_status, {.UNTRACED, .CONTINUED})
+					if wpid == -1 {
+						log.error("waitpid failure")
+						os.exit(1)
+					}
+					switch {
+					case posix.WIFEXITED(app_status):
+						log.debugf("Child exited with status: %v", posix.WEXITSTATUS(app_status))
+					case posix.WIFSIGNALED(app_status):
+						log.debugf("Child killed signal: %v", posix.WTERMSIG(app_status))
+					case posix.WIFSTOPPED(app_status):
+						log.debugf("Child stopped signal: %v", posix.WSTOPSIG(app_status))
+					case posix.WIFCONTINUED(app_status):
+						log.debugf("Child continued")
+					case:
+						// Should never happen.
+						log.warnf("unexpected status: %x", app_status)
+					}
+
+					log.debug("run application again")
+					status_maybe, pid := run_application(true)
+					assert(
+						status_maybe == nil,
+						"run_application should not wait for child process",
+					)
+					app_pid = pid
+				}
 			}
 
-			if app_pid != nil {
-				log.debug("Checking if application exited")
-				status: i32
-				result := posix.waitpid(app_pid.?, &status, {.NOHANG})
+			event := watch_source_files_or_app_exit(app_pid)
 
-				switch result {
-				case 0:
-					log.debug("The child has not exited")
-				case -1:
-					log.error("'waitpid' failure")
+			if event == WatchModeEvent.AppExited {
+				// TODO: print status?
+				fmt.println("application process stopped")
+				return
+			}
+		}
+
+		WatchModeEvent :: enum {
+			FilesChanged,
+			AppExited,
+		}
+
+		watch_source_files_or_app_exit :: proc(app_pid: Maybe(posix.pid_t)) -> WatchModeEvent {
+			// TODO: resolve path
+			fmt.println("watching source files at:", SOURCE_FILES_DIR_NAME)
+
+			watcher := watch_src_files()
+			defer fsw.destroy(watcher)
+
+			watch_src_files :: proc() -> fsw.Watcher_Recursive {
+				watcher, err := fsw.watch_dir_recursive(SOURCE_FILES_DIR_NAME)
+				if err != nil {
+					log.error("Failed to watch src directory:", err)
 					os.exit(1)
-				case:
-					if posix.WIFEXITED(status) {
-						log.debugf("Child exited: %v", posix.WEXITSTATUS(status))
-						return WatchModeEvent.AppExited
-					} else if posix.WIFSIGNALED(status) {
-						log.debugf("Child killed by signal: %v", posix.WTERMSIG(status))
-						return WatchModeEvent.AppExited
+				}
+
+				return watcher
+			}
+
+			for {
+				log.debug("checking if we have file events")
+				events := fsw.get_events(&watcher, context.temp_allocator)
+
+				changed := false
+				for event in events {
+					log.debugf("Src files event %v:", event)
+					changed = true
+					return WatchModeEvent.FilesChanged
+				}
+
+				if app_pid != nil {
+					log.debug("Checking if application exited")
+					status: i32
+					result := posix.waitpid(app_pid.?, &status, {.NOHANG})
+
+					switch result {
+					case 0:
+						log.debug("The child has not exited")
+					case -1:
+						log.error("'waitpid' failure")
+						os.exit(1)
+					case:
+						if posix.WIFEXITED(status) {
+							log.debugf("Child exited: %v", posix.WEXITSTATUS(status))
+							return WatchModeEvent.AppExited
+						} else if posix.WIFSIGNALED(status) {
+							log.debugf("Child killed by signal: %v", posix.WTERMSIG(status))
+							return WatchModeEvent.AppExited
+						}
 					}
 				}
-			}
 
-			time.sleep(time.Millisecond * 250)
+				time.sleep(time.Millisecond * 250)
+			}
 		}
+	}
+
+	build_application :: proc(build_dir: string) -> i32 {
+		out_arg := strings.concatenate({"-out:", BUILD_DIR_NAME, APP_BIN_NAME})
+		status, _ := run_cmd({"odin", "build", "./src", "-debug", "-out:build/hello"})
+		if status == nil {
+			log.error("run_cmd should always return status when waiting")
+			os.exit(1)
+		}
+
+		return status.?
+	}
+
+	run_application :: proc(watch_mode: bool) -> (Maybe(i32), posix.pid_t) {
+		bin_path := strings.concatenate({"./", BUILD_DIR_NAME, "/", APP_BIN_NAME})
+
+		status, app_pid := run_cmd({bin_path}, watch_mode)
+
+		if !watch_mode && status == nil {
+			log.error("run_cmd should always return status when waiting")
+			os.exit(1)
+		}
+
+		return status, app_pid
 	}
 }
 
