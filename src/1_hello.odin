@@ -8,6 +8,7 @@ import "core:mem"
 import vmem "core:mem/virtual"
 import "core:nbio"
 import "core:os"
+import "core:strings"
 import rl "vendor:raylib"
 
 /* CONSTANT VALUES ************************************************************/
@@ -26,7 +27,6 @@ global_context: runtime.Context
 global_font: Maybe(rl.Font)
 global_watch_source_files := false
 global_exit_code: int = 0
-global_files: [dynamic]FileEntry = {}
 /******************************************************************************/
 
 main :: proc() {
@@ -37,10 +37,15 @@ main :: proc() {
 		defer mem.tracking_allocator_destroy(&track)
 		context.allocator = mem.tracking_allocator(&track)
 
+		context.logger = log.create_console_logger()
+		context.logger.lowest_level = LOG_LEVEL
+
 		_main()
 
+		log.destroy_console_logger(context.logger)
+
 		for _, leak in track.allocation_map {
-			fmt.eprintfln("%v leaked %m", leak.location, leak.size)
+			fmt.eprintfln("%v leaked %m at %p", leak.location, leak.size, leak.memory)
 		}
 	} else {
 		arena: vmem.Arena
@@ -50,7 +55,12 @@ main :: proc() {
 		arena_alloc := vmem.arena_allocator(&arena)
 		context.allocator = arena_alloc
 
+		context.logger = log.create_console_logger()
+		context.logger.lowest_level = LOG_LEVEL
+
 		_main()
+
+		log.destroy_console_logger(context.logger)
 	}
 }
 
@@ -62,9 +72,7 @@ shutdown :: proc "contextless" () {
 }
 
 _main :: proc() {
-	context.logger = log.create_console_logger()
-	defer log.destroy_console_logger(context.logger)
-	context.logger.lowest_level = LOG_LEVEL
+
 
 	/* config *******************************************************************/
 	log.debug("Loading app config")
@@ -79,12 +87,10 @@ _main :: proc() {
 
 
 	/* business logic ***********************************************************/
-	// TODO: move in proper place
-	// note: it would be nice to just read it in other thread
-	global_files = load_home_directory()
-	defer if TRACK_MEMORY {
-		destroy_files(global_files)
-	}
+	// TODO: move to proper place
+	// TODO: read FS data on separate thread
+	loaded_files := load_home_directory()
+	move_files(loaded_files, &global_app_config.state.files)
 	/****************************************************************************/
 
 	/* watch config *************************************************************/
@@ -119,6 +125,7 @@ _main :: proc() {
 	/****************************************************************************/
 
 	for !rl.WindowShouldClose() {
+		/* event loop *************************************************************/
 		// TODO: for now I don't need event loop
 		// Note that it is probably not good to run your event loop bound by the
 		// frame rate. There is this cool story about GTA5, which does this, and
@@ -128,6 +135,7 @@ _main :: proc() {
 		// if err := nbio.tick(timeout = 0); err != nil {
 		// 	log.errorf("nbio.tick error: %v", err)
 		// }
+		/**************************************************************************/
 
 		handle_config_events(&watcher_config_file)
 		handle_window_position()

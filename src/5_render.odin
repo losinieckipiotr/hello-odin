@@ -14,6 +14,31 @@ LINE_HEIGHT :: 1.5
 // UI state
 show_message_box := false
 
+ColorPallette :: struct {
+	PRIMARY:    rl.Color,
+	SECONDARY:  rl.Color,
+	TERIARY:    rl.Color,
+	BACKGROUND: rl.Color,
+	ACCENT:     rl.Color,
+	FONT:       rl.Color,
+}
+
+COLOR_PRIMARY :: rl.Color{0x1A, 0x30, 0x37, 0xFF}
+COLOR_SECONDARY :: rl.Color{0x42, 0x57, 0x61, 0xFF}
+COLOR_TERIARY :: rl.Color{0x45, 0x21, 0x44, 0xFF}
+COLOR_BACKGROUND :: rl.Color{0x0C, 0x09, 0x10, 0xFF}
+COLOR_ACCENT :: rl.Color{0xCC, 0x55, 0x00, 0xFF}
+COLOR_FONT :: rl.Color{0xFF, 0xFF, 0xFF, 0xFF}
+
+PALLETE :: ColorPallette {
+	PRIMARY    = COLOR_PRIMARY,
+	SECONDARY  = COLOR_SECONDARY,
+	TERIARY    = COLOR_TERIARY,
+	BACKGROUND = COLOR_BACKGROUND,
+	ACCENT     = COLOR_ACCENT,
+	FONT       = COLOR_FONT,
+}
+
 render_fps_in_window_title :: proc() {
 	fps := rl.GetFPS()
 	frame_time_ms := rl.GetFrameTime() * 1000
@@ -27,8 +52,7 @@ render_fps_in_window_title :: proc() {
 }
 
 render_background :: proc() {
-	rl.ClearBackground({0x3f, 0x3f, 0x9f, 0xff})
-	// rl.ClearBackground(rl.WHITE)
+	rl.ClearBackground(PALLETE.BACKGROUND)
 }
 
 get_text_y :: proc(padding: i32, index: i32, font_size: f32) -> f32 {
@@ -48,49 +72,9 @@ render_records :: proc(files: [dynamic]FileEntry) {
 	window_width := rl.GetScreenWidth()
 	window_height := rl.GetScreenHeight()
 
-	line_idx: c.int = 0
-	for record in files {
-		format_time :: proc(t: time.Time) -> (dd_mm_yyyy, hms: string) {
-			buf1: [time.MIN_YYYY_DATE_LEN]u8
-			dd_mm_yyyy = time.to_string_dd_mm_yyyy(t, buf1[:])
-			dd_mm_yyyy = strings.clone(dd_mm_yyyy)
-
-			buf2: [time.MIN_HMS_LEN]u8
-			hms = time.to_string_hms(t, buf2[:])
-			hms = strings.clone(hms)
-
-			return
-		}
-
-		format_size :: proc(size: i64) -> string {
-			// note: use base 10 for file sizes
-			kilo :: 1000
-			mega :: kilo * 1000
-			giga :: mega * 1000
-			tera :: giga * 1000
-
-			if size < kilo {
-				return fmt.tprint(size, "B")
-			}
-
-			if size < mega {
-				s_kilo := f32(size) / f32(kilo)
-				return fmt.tprintf("%.f KB", s_kilo)
-			}
-
-			if size < giga {
-				s_mega := f32(size) / f32(mega)
-				return fmt.tprintf("%.1f MB", s_mega)
-			}
-
-			if size < tera {
-				s_giga := f32(size) / f32(giga)
-				return fmt.tprintf("%.2f GB", s_giga)
-			}
-
-			log.error(size, "is above Tera byte?")
-			os.exit(1)
-		}
+	// line_idx: c.int = 0
+	for record, index in files {
+		renderStripe(auto_cast index)
 
 		size := format_size(record.size)
 		dd_mm_yyyy, hms := format_time(record.modified)
@@ -112,38 +96,99 @@ render_records :: proc(files: [dynamic]FileEntry) {
 		)
 
 		text_x := f32(2 * padding)
-		text_y := get_text_y(padding, line_idx, font_size)
+		text_y := get_text_y(padding, auto_cast index, font_size)
 
-		rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, rl.WHITE)
+		rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALLETE.FONT)
+	}
 
-		line_idx += 1
+	renderStripe :: proc(index: i32) {
+		window_width := rl.GetScreenWidth()
+		window_height := rl.GetScreenHeight()
+		padding := global_app_config.padding
+		font_size := f32(global_app_config.font_size)
+
+
+		text_y := get_text_y(padding, index, font_size)
+		next_text_y := get_text_y(padding, index + 1, font_size)
+
+		stripe_height := get_stripe_height(font_size)
+
+		rect: rl.Rectangle = {
+			auto_cast padding,
+			f32(text_y) - (f32(padding) / 2.0),
+			f32(window_width - 2 * padding),
+			f32(stripe_height),
+		}
+
+		mouse_position := rl.GetMousePosition()
+		hover := rl.CheckCollisionPointRec(mouse_position, rect)
+
+		if hover {
+			if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
+				log.debugf("CLICKED ON LINE: %v", index)
+			}
+		}
+
+		color: rl.Color
+		if hover {
+			color = PALLETE.ACCENT
+		} else if index == 0 {
+			color = PALLETE.TERIARY
+		} else if index % 2 == 0 {
+			color = PALLETE.PRIMARY
+		} else {
+			color = rl.ColorAlpha(PALLETE.PRIMARY, 0.9)
+		}
+
+		rl.DrawRectangleRec(rect, color)
+
+	}
+
+	format_time :: proc(t: time.Time) -> (dd_mm_yyyy, hms: string) {
+		buf1: [time.MIN_YYYY_DATE_LEN]u8
+		dd_mm_yyyy = time.to_string_dd_mm_yyyy(t, buf1[:])
+		dd_mm_yyyy = strings.clone(dd_mm_yyyy)
+
+		buf2: [time.MIN_HMS_LEN]u8
+		hms = time.to_string_hms(t, buf2[:])
+		hms = strings.clone(hms)
+
+		return
+	}
+
+	format_size :: proc(size: i64) -> string {
+		// note: use base 10 for file sizes
+		kilo :: 1000
+		mega :: kilo * 1000
+		giga :: mega * 1000
+		tera :: giga * 1000
+
+		if size < kilo {
+			return fmt.tprint(size, "B")
+		}
+
+		if size < mega {
+			s_kilo := f32(size) / f32(kilo)
+			return fmt.tprintf("%.f KB", s_kilo)
+		}
+
+		if size < giga {
+			s_mega := f32(size) / f32(mega)
+			return fmt.tprintf("%.1f MB", s_mega)
+		}
+
+		if size < tera {
+			s_giga := f32(size) / f32(giga)
+			return fmt.tprintf("%.2f GB", s_giga)
+		}
+
+		log.error(size, "is above Tera byte?")
+		os.exit(1)
 	}
 }
 
 get_stripe_height :: proc(font_size: f32) -> i32 {
 	return i32(font_size + (font_size / 2))
-}
-
-renderStripes :: proc(index: i32) {
-	window_width := rl.GetScreenWidth()
-	window_height := rl.GetScreenHeight()
-	padding := global_app_config.padding
-	font_size := f32(global_app_config.font_size)
-
-
-	text_y := get_text_y(padding, index, font_size)
-	next_text_y := get_text_y(padding, index + 1, font_size)
-
-	stripe_height := get_stripe_height(font_size)
-
-
-	rl.DrawRectangle(
-		padding,
-		i32(text_y) - padding / 2,
-		window_width - 2 * padding,
-		stripe_height,
-		index % 2 == 0 ? rl.BLACK : {0x1f, 0x1f, 0x1f, 0xFF},
-	)
 }
 
 render :: proc() {
@@ -156,15 +201,11 @@ render :: proc() {
 	render_fps_in_window_title()
 	render_background()
 
-	files := global_files
+	files := global_app_config.state.files
 
 	stripe_height := get_stripe_height(f32(global_app_config.font_size))
 	max_screen_stripes := min(window_height / stripe_height, i32(len(files)))
 	// max_screen_stripes := window_height / stripe_height
-
-	for i in 0 ..< max_screen_stripes {
-		renderStripes(i)
-	}
 
 	render_records(files)
 
@@ -172,7 +213,8 @@ render :: proc() {
 	padding := global_app_config.padding
 
 	window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
-	rl.DrawRectangleLinesEx(window_border, f32(padding), rl.WHITE)
+
+	rl.DrawRectangleLinesEx(window_border, f32(padding), PALLETE.BACKGROUND)
 
 	if rl.GuiButton(
 		{

@@ -15,6 +15,7 @@ DEFAULT_WINDOW_TITLE :: "Hello Raylib"
 DEFAULT_TARGET_FPS :: 0
 DEFAULT_PADDING :: 7
 DEFAULT_FONT_SIZE :: 14
+DEFAULT_APP_PATH :: "/Users/piotrlosiniecki"
 
 CONFIG_FILE_NAME :: "config.json"
 
@@ -29,6 +30,7 @@ App_Config :: struct {
 	target_fps:        i32,
 	padding:           i32,
 	font_size:         i32,
+	state:             AppState,
 }
 
 global_app_config := App_Config{}
@@ -111,23 +113,27 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 		return val == false ? def : val
 	}
 
-	global_cfg := &global_app_config
+	g := &global_app_config
 
-	global_cfg.window_width = def_int(cfg.window_width, DEFAULT_WINDOW_WIDTH)
-	global_cfg.window_height = def_int(cfg.window_height, DEFAULT_WINDOW_HEIGHT)
-	global_cfg.window_position_x = def_int(cfg.window_position_x, DEFAULT_WINDOW_POSITION_X)
-	global_cfg.window_position_y = def_int(cfg.window_position_y, DEFAULT_WINDOW_POSITION_Y)
+	g.window_width = def_int(cfg.window_width, DEFAULT_WINDOW_WIDTH)
+	g.window_height = def_int(cfg.window_height, DEFAULT_WINDOW_HEIGHT)
+	g.window_position_x = def_int(cfg.window_position_x, DEFAULT_WINDOW_POSITION_X)
+	g.window_position_y = def_int(cfg.window_position_y, DEFAULT_WINDOW_POSITION_Y)
 
-	global_cfg.is_maximized = def_bool(cfg.is_maximized, false)
+	g.is_maximized = def_bool(cfg.is_maximized, false)
 
 	// string to clean up later
-	global_cfg.window_title = def_str(cfg.window_title, DEFAULT_WINDOW_TITLE)
+	g.window_title = def_str(cfg.window_title, DEFAULT_WINDOW_TITLE)
 
-	global_cfg.target_fps = def_int(cfg.target_fps, DEFAULT_TARGET_FPS)
-	global_cfg.padding = def_int(cfg.padding, DEFAULT_PADDING)
-	global_cfg.font_size = def_int(cfg.font_size, DEFAULT_FONT_SIZE)
+	g.target_fps = def_int(cfg.target_fps, DEFAULT_TARGET_FPS)
+	g.padding = def_int(cfg.padding, DEFAULT_PADDING)
+	g.font_size = def_int(cfg.font_size, DEFAULT_FONT_SIZE)
 
-	log.debugf("global_cfg initialized: %v", global_cfg^)
+	g.state.show_hidden_files = def_bool(cfg.state.show_hidden_files, false)
+	g.state.path = def_str(cfg.state.path, DEFAULT_APP_PATH)
+	g.state.files = cfg.state.files
+
+	log.debugf("global_cfg initialized")
 
 	if save_because_load_failed {
 		log.debug("saving default config file")
@@ -137,7 +143,8 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 
 app_config_destroy :: proc() {
 	delete(global_app_config.window_title)
-
+	delete(global_app_config.state.path)
+	delete_files(&global_app_config.state.files)
 }
 
 /*
