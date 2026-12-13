@@ -8,7 +8,7 @@
       "name": "hello",
       "type": "lldb",
       "request": "launch",
-      "program": "${workspaceRoot}/hello",
+      "program": "${workspaceRoot}/build/hello",
       "args": [],
       "cwd": "${workspaceRoot}"
     },

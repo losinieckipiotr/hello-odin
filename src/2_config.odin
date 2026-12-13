@@ -33,8 +33,17 @@ App_Config :: struct {
 
 global_app_config := App_Config{}
 
-load_app_config :: proc() -> App_Config {
-	// TODO: check if file exists if not create with default values
+load_app_config :: proc() -> Maybe(App_Config) {
+	log.debug("load_app_config")
+
+	file_name := CONFIG_FILE_NAME
+
+	if !os.exists(file_name) {
+		log.warn("no config file")
+		return nil
+	}
+
+	log.info("loading config form disc")
 	data, read_err := os.read_entire_file(CONFIG_FILE_NAME, context.allocator)
 	if read_err != nil {
 		log.error("Failed to read", CONFIG_FILE_NAME)
@@ -53,6 +62,8 @@ load_app_config :: proc() -> App_Config {
 }
 
 save_app_config :: proc() {
+	log.debug("save_app_config")
+
 	json_data, err := json.marshal(global_app_config, {pretty = true})
 	defer delete(json_data)
 
@@ -63,13 +74,27 @@ save_app_config :: proc() {
 	}
 }
 
-app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
-	tmp := App_Config{}
-	cfg: ^App_Config
+/*
+Initialized `global_cfg` variable based on passed pointer.
 
+Checks all values wheter they are initialized. If don't they will be set to
+deafult.
+
+If passed pointer is nil then all values will be set to default ones.
+*/
+app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
+	log.debugf("app_config_init for: %v", app_config_ptr^)
+
+	cfg: ^App_Config
+	save_because_load_failed := false
+	tmp: App_Config = {}
 	if app_config_ptr == nil {
-		tmp = load_app_config()
+		cfg_from_disc := load_app_config()
+		if (cfg_from_disc != nil) {
+			tmp = cfg_from_disc.?
+		}
 		cfg = &tmp
+		save_because_load_failed = true
 	} else {
 		cfg = app_config_ptr
 	}
@@ -102,10 +127,17 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 	global_cfg.padding = def_int(cfg.padding, DEFAULT_PADDING)
 	global_cfg.font_size = def_int(cfg.font_size, DEFAULT_FONT_SIZE)
 
+	log.debugf("global_cfg initialized: %v", global_cfg^)
+
+	if save_because_load_failed {
+		log.debug("saving default config file")
+		save_app_config()
+	}
 }
 
 app_config_destroy :: proc() {
 	delete(global_app_config.window_title)
+
 }
 
 /*
@@ -129,5 +161,5 @@ reload_app_config :: proc() {
 
 	log.debug(config)
 
-	app_config_init(&config)
+	app_config_init(&config.?)
 }

@@ -101,10 +101,10 @@ _main :: proc() {
 	/* event loop ****************************************************************/
 	// TODO: do i need that event loop?
 	// it is not very usefull right now
-	log.debug("init event loop")
-	err := nbio.acquire_thread_event_loop()
-	defer nbio.release_thread_event_loop()
-	assert(err == nil)
+	// log.debug("init event loop")
+	// err := nbio.acquire_thread_event_loop()
+	// defer nbio.release_thread_event_loop()
+	// assert(err == nil)
 	/****************************************************************************/
 
 	/* font *********************************************************************/
@@ -119,14 +119,15 @@ _main :: proc() {
 	/****************************************************************************/
 
 	for !rl.WindowShouldClose() {
+		// TODO: for now I don't need event loop
 		// Note that it is probably not good to run your event loop bound by the
 		// frame rate. There is this cool story about GTA5, which does this, and
 		// people had to develop a mod that turned off vsync during loading screens
 		// (causing much more fps) which would speed up the event loop and make the
 		// loading screen go by much faster.
-		if err := nbio.tick(timeout = 0); err != nil {
-			log.errorf("nbio.tick error: %v", err)
-		}
+		// if err := nbio.tick(timeout = 0); err != nil {
+		// 	log.errorf("nbio.tick error: %v", err)
+		// }
 
 		handle_config_events(&watcher_config_file)
 		handle_window_position()
