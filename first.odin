@@ -5,14 +5,17 @@ package first
 import fsw "./vendor/odin-fsw"
 import "core:fmt"
 import "core:log"
-import "core:net"
 import "core:os"
 import "core:strings"
 import "core:sys/posix"
 import "core:time"
 
-LOG_LEVEL :: log.Level.Debug
+LOG_LEVEL :: log.Level.Warning
 SOURCE_FILES_CHANGED_EXIT_CODE :: 67
+BUILD_DIR :: "build"
+APP_BIN_NAME :: "hello"
+CLEAN_BUILD_DIR :: false
+SOURCE_FILES_DIR :: "src"
 
 GlobalState :: struct {
 	watch: bool,
@@ -25,174 +28,148 @@ global_state := GlobalState {
 file_path :: #file
 
 main :: proc() {
-	context.logger = log.create_console_logger(LOG_LEVEL, log.Options{.Level, .Terminal_Color})
+	context.logger = log.create_console_logger(
+		LOG_LEVEL,
+		log.Options{.Level, .Terminal_Color, .Short_File_Path, .Line},
+	)
 	defer log.destroy_console_logger(context.logger)
 
 	cli()
 
+	cli :: proc() {
+		// TODO: there is standard odni lib for this
+		print_help_msg :: proc() {
+			fmt.printfln("Usage: %v [option]", os.args[0])
+			fmt.println()
+			fmt.print(
+				"Simple meta program to automatically build and start the project.",
+				"Running this program without arguments automatically rebuilds this meta program and the project.",
+				"Then runs main application.",
+				"\n",
+			)
+			fmt.println()
+			fmt.println("Options:")
+			fmt.println("    -h, help, -help, --help     Prints this message and exits.")
+			fmt.println("    -w, watch, -watch, --watch.     Enables watch mode for development.")
+			// TODO: docs - run is default
+			// TODO: clean
+			// TODO: build (no run)
+			// TODO: release
+		}
+
+		args_length := len(os.args)
+
+		// no args, just build with defaults
+		if args_length == 1 {
+			return
+		}
+
+		option := os.args[1]
+
+		if option == "-h" || option == "help" || option == "-help" || option == "--help" {
+			log.debug("printing help because option was:", option)
+			print_help_msg()
+			os.exit(0)
+		}
+
+		if option == "-w" || option == "watch" || option == "-watch" || option == "--watch" {
+			log.debug("watch mode enabled")
+			global_state.watch = true
+			return
+		}
+
+		// unknown argument
+		fmt.printfln("Unknown argument: \"%v\"", option)
+		fmt.println()
+		print_help_msg()
+
+		os.exit(0)
+	}
+
 	rebuild_self_if_needed(file_path)
+
+	prepare_build_dir()
+
+	prepare_build_dir :: proc() {
+		buid_dir := string(BUILD_DIR)
+		buid_dir = strings.concatenate({"./", buid_dir})
+
+		create_build_dir :: proc() {
+			log.info("creating build directory")
+			err := os.make_directory(BUILD_DIR)
+
+			if (err != nil) {
+				log.error("failed to create build directory")
+				os.exit(1)
+			}
+		}
+
+		if !os.is_dir(BUILD_DIR) {
+
+			create_build_dir()
+		} else if CLEAN_BUILD_DIR {
+			log.info("cleaing build directory")
+			err := os.remove_all(buid_dir)
+			if err != nil {
+				log.error("Failed to clean build directory")
+				os.exit(1)
+			}
+
+			create_build_dir()
+		}
+	}
 
 	if global_state.watch {
 		watch_mode()
 	} else {
-		status := run_cmd({"odin", "run", "./src", "-debug"})
-		assert(status != nil)
-
-		log.info("App exited with status:", status.?)
-	}
-}
-
-watch_mode :: proc() {
-	// run_cmd({"odin", "run", "./src", "-debug", "--", "watch"}, true)
-	run_cmd({"odin", "run", "./src", "-debug"}, true)
-	log.warn("App started in watch mode")
-
-	// we need to wait for TCP server start in child process
-	// log.debug("Connecting...")
-	// time.sleep(time.Second * 3)
-	// tcp_echo_client("127.0.0.1", 1234)
-
-	watch_source_files()
-
-	// TODO
-	// - build project
-	// - if build succeeded than kill child process and restart app
-}
-
-watch_source_files :: proc() {
-	watcher := watch_src_files()
-	defer fsw.destroy(watcher)
-
-	for {
-		events := fsw.get_events(&watcher, context.temp_allocator)
-
-		changed := false
-		for event in events {
-			log.debugf("Src files event %#v:", event)
-			changed = true
-			break
+		status := build_application()
+		if status != 0 {
+			log.debug("build failed")
+			return
 		}
 
-		if changed {
-			log.warn("Source files changed")
-			break
-		}
-	}
-}
-
-watch_src_files :: proc() -> fsw.Watcher_Recursive {
-	watcher, err := fsw.watch_dir_recursive("src")
-	if err != nil {
-		log.error("Failed to watch src directory:", err)
-		os.exit(1)
-	}
-
-	return watcher
-}
-
-tcp_echo_client :: proc(ip: string, port: int) {
-	local_addr, ok := net.parse_ip4_address(ip)
-	if !ok {
-		log.error("Failed to parse IP address")
-		return
-	}
-
-	sock, err := net.dial_tcp_from_address_and_port(local_addr, port)
-	if err != nil {
-		log.error("Failed to connect to server")
-		return
-	}
-
-	buffer: [1024]u8
-	for {
-		n, err_read := os.read(os.stdin, buffer[:])
-		if err_read != nil {
-			log.error("Failed to read data")
-			break
-		}
-
-		if n == 0 {
-			log.info("Server disconnected")
-			break
-		}
-
-		data := buffer[:n]
-		bytes_sent, err_send := net.send_tcp(sock, data)
-		if err_send != nil {
-			log.error("Failed to send data")
-			break
-		}
-
-		sent := data[:bytes_sent]
-		log.warnf("Client sent [ %d bytes ]: %s", len(sent), sent)
-
-		bytes_recv, err_recv := net.recv_tcp(sock, buffer[:])
-		if err_recv != nil {
-			log.error("Failed to receive data")
-			break
-		}
-
-		received := buffer[:bytes_recv]
-		fmt.printfln("Client received [ %d bytes ]: %s", len(received), received)
-	}
-
-	net.close(sock)
-}
-
-
-cli :: proc() {
-	print_help_msg :: proc() {
-		fmt.printfln("Usage: %v [option]", os.args[0])
-		fmt.println()
-		fmt.print(
-			"Simple meta program to automatically build and start the project.",
-			"Running this program without arguments automatically rebuilds this meta program and the project.",
-			"Then runs main application.",
-			"\n",
+		status_maybe, _ := run_application(false)
+		assert(
+			status_maybe != nil,
+			"we should always get child exit status when not in watch mode",
 		)
-		fmt.println()
-		fmt.println("Options:")
-		fmt.println("    -h, help, -help, --help     Prints this message and exits.")
-		fmt.println("    -w, watch, -watch, --watch.     Enables watch mode for development.")
-		// TODO: clean
-		// TODO: release
+		log.info("App exited with status:", status)
 	}
-
-	args_length := len(os.args)
-
-	// no args, just build with defaults
-	if args_length == 1 {
-		return
-	}
-
-	option := os.args[1]
-
-	if option == "-h" || option == "help" || option == "-help" || option == "--help" {
-		log.debug("printing help because option was:", option)
-		print_help_msg()
-		os.exit(0)
-	}
-
-	if option == "-w" || option == "watch" || option == "-watch" || option == "--watch" {
-		log.debug("watch mode enabled")
-		global_state.watch = true
-		return
-	}
-
-	// unknown argument
-	fmt.printfln("Unknown argument: \"%v\"", option)
-	fmt.println()
-	print_help_msg()
-
-	os.exit(0)
 }
 
 rebuild_self_if_needed :: proc(file_path: string) {
 	log.debug("rebuild_self_if_needed")
 
+
 	if !should_rebuild_self(file_path) {
-		log.info("No need to rebuild self")
+		log.debug("No need to rebuild self")
 		return
+	}
+
+	should_rebuild_self :: proc(source_path: string) -> bool {
+		log.debug("should_rebuild_self:", source_path)
+		binary_path := os.args[0]
+
+		binary_stat, err := os.stat(binary_path, context.allocator)
+		if err != nil {
+			log.errorf("Failed to stat file: %v with error: %v", binary_path, err)
+			os.exit(1)
+		}
+
+		source_stat, err_source := os.stat(source_path, context.allocator)
+		if err_source != nil {
+			log.errorf("Failed to stat file: %v with error: %v", source_path, err)
+			os.exit(1)
+		}
+
+		diff := time.diff(source_stat.modification_time, binary_stat.modification_time)
+
+		log.debugf("source_stat: %v", source_stat.modification_time)
+		log.debugf("binary_stat: %v", binary_stat.modification_time)
+
+		result := source_stat.modification_time._nsec > binary_stat.modification_time._nsec
+
+		return result
 	}
 
 	binary_path := os.args[0]
@@ -231,41 +208,161 @@ rebuild_self_if_needed :: proc(file_path: string) {
 	os.exit(0)
 }
 
-should_rebuild_self :: proc(source_path: string) -> bool {
-	log.debug("should_rebuild_self:", source_path)
-	binary_path := os.args[0]
 
-	binary_stat, err := os.stat(binary_path, context.allocator)
-	if err != nil {
-		log.errorf("Failed to stat file: %v with error: %#v", binary_path, err)
+build_application :: proc() -> i32 {
+	out_arg := strings.concatenate({"-out:", BUILD_DIR, APP_BIN_NAME})
+	status, _ := run_cmd({"odin", "build", "./src", "-debug", "-out:build/hello"})
+	if status == nil {
+		log.error("run_cmd should always return status when waiting")
 		os.exit(1)
 	}
 
-	source_stat, err_source := os.stat(source_path, context.allocator)
-	if err_source != nil {
-		log.errorf("Failed to stat file: %v with error: %#v", source_path, err)
-		os.exit(1)
-	}
-
-	diff := time.diff(source_stat.modification_time, binary_stat.modification_time)
-
-	log.debugf("source_stat: %#v", source_stat.modification_time)
-	log.debugf("binary_stat: %#v", binary_stat.modification_time)
-
-	result := source_stat.modification_time._nsec > binary_stat.modification_time._nsec
-
-	return result
+	return status.?
 }
 
-run_cmd :: proc(command: []string, do_not_wait: bool = false) -> Maybe(i32) {
-	log.debugf("run_cmd command: %#v", command)
+run_application :: proc(watch_mode: bool) -> (Maybe(i32), posix.pid_t) {
+	bin_path := strings.concatenate({"./", BUILD_DIR, "/", APP_BIN_NAME})
+
+	status, app_pid := run_cmd({bin_path}, watch_mode)
+
+	if !watch_mode && status == nil {
+		log.error("run_cmd should always return status when waiting")
+		os.exit(1)
+	}
+
+	return status, app_pid
+}
+
+watch_mode :: proc() {
+	fmt.println("WATCH MODE")
+
+	app_pid: Maybe(posix.pid_t)
+	for {
+		fmt.println("building application in watch mode...")
+		build_status := build_application()
+
+		if build_status != 0 {
+			log.debug("Build failed")
+		} else {
+			if app_pid == nil {
+				log.debug("first application start")
+				status_maybe, pid := run_application(true)
+				assert(status_maybe == nil, "run_application should not wait for child process")
+
+				app_pid = pid
+			} else {
+				log.debug("kill current child procces and restart")
+				if posix.kill(app_pid.?, .SIGTERM) == .FAIL {
+					log.error("Failed to signal child")
+					os.exit(1)
+				}
+
+				log.debug("wait for child process to exit")
+				app_status: i32
+				wpid := posix.waitpid(app_pid.?, &app_status, {.UNTRACED, .CONTINUED})
+				if wpid == -1 {
+					log.error("waitpid failure")
+					os.exit(1)
+				}
+				switch {
+				case posix.WIFEXITED(app_status):
+					log.debugf("Child exited with status: %v", posix.WEXITSTATUS(app_status))
+				case posix.WIFSIGNALED(app_status):
+					log.debugf("Child killed signal: %v", posix.WTERMSIG(app_status))
+				case posix.WIFSTOPPED(app_status):
+					log.debugf("Child stopped signal: %v", posix.WSTOPSIG(app_status))
+				case posix.WIFCONTINUED(app_status):
+					log.debugf("Child continued")
+				case:
+					// Should never happen.
+					log.warnf("unexpected status: %x", app_status)
+				}
+
+				log.debug("run application again")
+				status_maybe, pid := run_application(true)
+				assert(status_maybe == nil, "run_application should not wait for child process")
+				app_pid = pid
+			}
+		}
+
+		event := watch_source_files_or_app_exit(app_pid)
+
+		if event == WatchModeEvent.AppExited {
+			// TODO: print status?
+			fmt.println("application process stopped")
+			return
+		}
+	}
+
+	WatchModeEvent :: enum {
+		FilesChanged,
+		AppExited,
+	}
+
+	watch_source_files_or_app_exit :: proc(app_pid: Maybe(posix.pid_t)) -> WatchModeEvent {
+		// TODO: resolve path
+		fmt.println("watching source files at:", SOURCE_FILES_DIR)
+
+		watcher := watch_src_files()
+		defer fsw.destroy(watcher)
+
+		watch_src_files :: proc() -> fsw.Watcher_Recursive {
+			watcher, err := fsw.watch_dir_recursive(SOURCE_FILES_DIR)
+			if err != nil {
+				log.error("Failed to watch src directory:", err)
+				os.exit(1)
+			}
+
+			return watcher
+		}
+
+		for {
+			log.debug("checking if we have file events")
+			events := fsw.get_events(&watcher, context.temp_allocator)
+
+			changed := false
+			for event in events {
+				log.debugf("Src files event %v:", event)
+				changed = true
+				return WatchModeEvent.FilesChanged
+			}
+
+			if app_pid != nil {
+				log.debug("Checking if application exited")
+				status: i32
+				result := posix.waitpid(app_pid.?, &status, {.NOHANG})
+
+				switch result {
+				case 0:
+					log.debug("The child has not exited")
+				case -1:
+					log.error("'waitpid' failure")
+					os.exit(1)
+				case:
+					if posix.WIFEXITED(status) {
+						log.debugf("Child exited: %v", posix.WEXITSTATUS(status))
+						return WatchModeEvent.AppExited
+					} else if posix.WIFSIGNALED(status) {
+						log.debugf("Child killed by signal: %v", posix.WTERMSIG(status))
+						return WatchModeEvent.AppExited
+					}
+				}
+			}
+
+			time.sleep(time.Millisecond * 250)
+		}
+	}
+}
+
+run_cmd :: proc(command: []string, do_not_wait: bool = false) -> (Maybe(i32), posix.pid_t) {
+	log.debugf("run_cmd command: %v", command)
+	wait_for_child_process := !do_not_wait
 
 	child_pid := posix.fork()
 
-	// TODO: pipe std output, err in watch mode, or maybe recive logs from server?
-
 	if child_pid == -1 {
-		panic("fork failed")
+		log.error("fork failed")
+		os.exit(1)
 	} else if child_pid == 0 {
 		// child process
 		s: cstring = "a"
@@ -279,41 +376,42 @@ run_cmd :: proc(command: []string, do_not_wait: bool = false) -> Maybe(i32) {
 		}
 		append(&cmd_dynamic_array, nil)
 
-		log.debugf("child process - binary %v, args: %#v", binary, cmd_dynamic_array)
+		log.debugf("child process - binary %v, args: %v", binary, cmd_dynamic_array)
 
 		args := raw_data((cmd_dynamic_array[:]))
 		status := posix.execvp(binary, args)
 		// unreachable - exec function returns only if error occured
 		log.error("child process - error:", status)
 		os.exit(auto_cast status)
-	} else if !do_not_wait {
+	} else if wait_for_child_process {
 		// parent process
 		for {
 			status: i32
 			wpid := posix.waitpid(child_pid, &status, {.UNTRACED, .CONTINUED})
 			if wpid == -1 {
-				panic("waitpid failure")
+				log.error("waitpid failure")
+				os.exit(1)
 			}
 
 			switch {
 			case posix.WIFEXITED(status):
-				log.debugf("child exited with status=%v", posix.WEXITSTATUS(status))
+				log.debugf("Child exited with status: %v", posix.WEXITSTATUS(status))
 			case posix.WIFSIGNALED(status):
-				log.debugf("child killed (signal %v)", posix.WTERMSIG(status))
+				log.debugf("Child killed signal: %v", posix.WTERMSIG(status))
 			case posix.WIFSTOPPED(status):
-				log.debugf("child stopped (signal %v", posix.WSTOPSIG(status))
+				log.debugf("Child stopped signal: %v", posix.WSTOPSIG(status))
 			case posix.WIFCONTINUED(status):
-				log.debugf("child continued")
+				log.debugf("Child continued")
 			case:
 				// Should never happen.
-				log.warnf("unexpected status (%x)", status)
+				log.warnf("unexpected status: %x", status)
 			}
 
 			if posix.WIFEXITED(status) || posix.WIFSIGNALED(status) {
-				return posix.WEXITSTATUS(status)
+				return posix.WEXITSTATUS(status), child_pid
 			}
 		}
 	} else {
-		return nil
+		return nil, child_pid
 	}
 }

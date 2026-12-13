@@ -316,7 +316,6 @@ init_raylib_window :: proc() {
 	}
 }
 
-
 watch_src_files :: proc() -> fsw.Watcher_Recursive {
 	watcher, err := fsw.watch_dir_recursive("src")
 	if err != nil {
