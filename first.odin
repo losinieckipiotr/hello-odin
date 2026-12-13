@@ -2,15 +2,16 @@
 
 package first
 
-import "core:c/libc"
+import fsw "./vendor/odin-fsw"
 import "core:fmt"
 import "core:log"
+import "core:net"
 import "core:os"
 import "core:strings"
 import "core:sys/posix"
 import "core:time"
 
-LOG_LEVEL :: log.Level.Warning
+LOG_LEVEL :: log.Level.Debug
 SOURCE_FILES_CHANGED_EXIT_CODE :: 67
 
 GlobalState :: struct {
@@ -31,26 +32,113 @@ main :: proc() {
 
 	rebuild_self_if_needed(file_path)
 
-	do_rebuild := true
+	if global_state.watch {
+		watch_mode()
+	} else {
+		status := run_cmd({"odin", "run", "./src", "-debug"})
+		assert(status != nil)
 
-	for do_rebuild {
-		log.info("Build and run project")
+		log.info("App exited with status:", status.?)
+	}
+}
 
-		// TODO: in watch mode we should not kill app?
-		status: i32
-		if global_state.watch {
-			status = run_cmd({"odin", "run", "./src", "-debug", "--", "watch"})
-		} else {
-			status = run_cmd({"odin", "run", "./src", "-debug", "--"})
+watch_mode :: proc() {
+	// run_cmd({"odin", "run", "./src", "-debug", "--", "watch"}, true)
+	run_cmd({"odin", "run", "./src", "-debug"}, true)
+	log.warn("App started in watch mode")
+
+	// we need to wait for TCP server start in child process
+	// log.debug("Connecting...")
+	// time.sleep(time.Second * 3)
+	// tcp_echo_client("127.0.0.1", 1234)
+
+	watch_source_files()
+
+	// TODO
+	// - build project
+	// - if build succeeded than kill child process and restart app
+}
+
+watch_source_files :: proc() {
+	watcher := watch_src_files()
+	defer fsw.destroy(watcher)
+
+	for {
+		events := fsw.get_events(&watcher, context.temp_allocator)
+
+		changed := false
+		for event in events {
+			log.debugf("Src files event %#v:", event)
+			changed = true
+			break
 		}
 
-		log.info("App exited with status:", status)
-
-		if status != SOURCE_FILES_CHANGED_EXIT_CODE {
-			do_rebuild = false
+		if changed {
+			log.warn("Source files changed")
+			break
 		}
 	}
 }
+
+watch_src_files :: proc() -> fsw.Watcher_Recursive {
+	watcher, err := fsw.watch_dir_recursive("src")
+	if err != nil {
+		log.error("Failed to watch src directory:", err)
+		os.exit(1)
+	}
+
+	return watcher
+}
+
+tcp_echo_client :: proc(ip: string, port: int) {
+	local_addr, ok := net.parse_ip4_address(ip)
+	if !ok {
+		log.error("Failed to parse IP address")
+		return
+	}
+
+	sock, err := net.dial_tcp_from_address_and_port(local_addr, port)
+	if err != nil {
+		log.error("Failed to connect to server")
+		return
+	}
+
+	buffer: [1024]u8
+	for {
+		n, err_read := os.read(os.stdin, buffer[:])
+		if err_read != nil {
+			log.error("Failed to read data")
+			break
+		}
+
+		if n == 0 {
+			log.info("Server disconnected")
+			break
+		}
+
+		data := buffer[:n]
+		bytes_sent, err_send := net.send_tcp(sock, data)
+		if err_send != nil {
+			log.error("Failed to send data")
+			break
+		}
+
+		sent := data[:bytes_sent]
+		log.warnf("Client sent [ %d bytes ]: %s", len(sent), sent)
+
+		bytes_recv, err_recv := net.recv_tcp(sock, buffer[:])
+		if err_recv != nil {
+			log.error("Failed to receive data")
+			break
+		}
+
+		received := buffer[:bytes_recv]
+		fmt.printfln("Client received [ %d bytes ]: %s", len(received), received)
+	}
+
+	net.close(sock)
+}
+
 
 cli :: proc() {
 	print_help_msg :: proc() {
@@ -169,10 +257,12 @@ should_rebuild_self :: proc(source_path: string) -> bool {
 	return result
 }
 
-run_cmd :: proc(command: []string) -> i32 {
+run_cmd :: proc(command: []string, do_not_wait: bool = false) -> Maybe(i32) {
 	log.debugf("run_cmd command: %#v", command)
 
 	child_pid := posix.fork()
+
+	// TODO: pipe std output, err in watch mode, or maybe recive logs from server?
 
 	if child_pid == -1 {
 		panic("fork failed")
@@ -196,7 +286,7 @@ run_cmd :: proc(command: []string) -> i32 {
 		// unreachable - exec function returns only if error occured
 		log.error("child process - error:", status)
 		os.exit(auto_cast status)
-	} else {
+	} else if !do_not_wait {
 		// parent process
 		for {
 			status: i32
@@ -223,5 +313,7 @@ run_cmd :: proc(command: []string) -> i32 {
 				return posix.WEXITSTATUS(status)
 			}
 		}
+	} else {
+		return nil
 	}
 }

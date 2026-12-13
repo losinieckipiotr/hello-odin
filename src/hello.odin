@@ -45,9 +45,10 @@ Server :: struct {
 }
 
 Connection :: struct {
-	server: ^Server,
-	sock:   nbio.TCP_Socket,
-	buf:    [50]byte,
+	server:       ^Server,
+	sock:         nbio.TCP_Socket,
+	buf:          [1024]byte,
+	disconnected: bool,
 }
 
 main :: proc() {
@@ -135,11 +136,14 @@ _main :: proc() {
 		defer {
 			xar.array_destroy(&server.connections)
 		}
-		socket, listen_err := nbio.listen_tcp({nbio.IP4_Any, PORT})
-		fmt.assertf(listen_err == nil, "Error listening on localhost:1234: %v", listen_err)
-		server.socket = socket
+		if global_watch_source_files {
+			socket, listen_err := nbio.listen_tcp({nbio.IP4_Any, PORT})
+			fmt.assertf(listen_err == nil, "Error listening on localhost:1234: %v", listen_err)
 
-		nbio.accept_poly(socket, &server, on_accept)
+			server.socket = socket
+
+			nbio.accept_poly(socket, &server, on_accept)
+		}
 
 		on_accept :: proc(op: ^nbio.Operation, server: ^Server) {
 			fmt.assertf(op.accept.err == nil, "Error accepting a connection: %v", op.accept.err)
@@ -154,6 +158,7 @@ _main :: proc() {
 			)
 			assert(alloc_err == nil)
 
+			// TODO: do i need to listen to client?
 			nbio.recv_poly(op.accept.client, {connection.buf[:]}, connection, on_recv)
 		}
 
@@ -166,6 +171,7 @@ _main :: proc() {
 				// NOTE: leaking `connection`.
 				log.debug("Disconnected")
 				nbio.close(connection.sock)
+				connection.disconnected = true
 				return
 			}
 
