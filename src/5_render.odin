@@ -1,5 +1,6 @@
 package hello
 
+import "base:runtime"
 import "core:c"
 import "core:c/libc"
 import "core:fmt"
@@ -39,278 +40,307 @@ PALETTE :: ColorPallette {
 	FONT       = COLOR_FONT,
 }
 
-render_fps_in_window_title :: proc() {
-	fps := rl.GetFPS()
-	frame_time_ms := rl.GetFrameTime() * 1000
-
-	window_title := strings.clone_to_cstring(global_app_config.window_title)
-	defer delete(window_title)
-
-	fpsText := rl.TextFormat("%s - FPS: %d - %.2f ms", window_title, fps, frame_time_ms)
-
-	rl.SetWindowTitle(fpsText)
-}
-
-render_background :: proc() {
-	rl.ClearBackground(PALETTE.BACKGROUND)
-}
-
-get_text_y :: proc(padding: i32, index: i32, font_size: f32) -> f32 {
-	// return f32(2 * padding) + (f32(index) * font_size * LINE_HEIGHT)
-	return f32((f32(padding) * LINE_HEIGHT) + f32(get_stripe_height(font_size) * index))
-	// return f32(f32(index) * font_size) + auto_cast padding
-}
-
-render_entries :: proc(entries: [dynamic]FileEntry) {
-	if global_font == nil {
-		return
-	}
-
-	font := global_font.?
-	padding := global_app_config.padding
-	font_size := f32(global_app_config.font_size)
-
-	for &record, index in entries {
-		skip_frame := renderRecord(record, auto_cast index)
-		if skip_frame {
-			break
-		}
-
-		text_x := f32(2 * padding)
-		text_y := get_text_y(padding, auto_cast index, font_size)
-
-		if index == 0 {
-			c_record_info := rl.TextFormat("| %s |", record.name)
-			rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALETTE.FONT)
-			continue
-		}
-
-		size := format_size(record.size)
-		dd_mm_yyyy, hms := format_time(record.modified)
-		defer {
-			delete(dd_mm_yyyy)
-			delete(hms)
-		}
-
-		if !record.is_file {
-			size = "--"
-		}
-
-		c_record_info := rl.TextFormat(
-			"| %s | %s | %s at %s |",
-			record.name,
-			size,
-			dd_mm_yyyy,
-			hms,
-		)
-
-
-		rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALETTE.FONT)
-	}
-
-	// we must skip frame if true was returned
-	@(require_results)
-	renderRecord :: proc(record: FileEntry, index: i32) -> bool {
-		window_width := rl.GetScreenWidth()
-		window_height := rl.GetScreenHeight()
-		padding := global_app_config.padding
-		font_size := f32(global_app_config.font_size)
-		selected_index := global_app_config.state.selected_index
-
-
-		text_y := get_text_y(padding, index, font_size)
-		next_text_y := get_text_y(padding, index + 1, font_size)
-
-		stripe_height := get_stripe_height(font_size)
-
-		rect: rl.Rectangle = {
-			auto_cast padding,
-			f32(text_y) - (f32(padding) / 2.0),
-			f32(window_width - 2 * padding),
-			f32(stripe_height),
-		}
-
-		mouse_position := rl.GetMousePosition()
-		hover := rl.CheckCollisionPointRec(mouse_position, rect)
-
-		is_double_clicked :: proc(hovered_index: i32) -> bool {
-			if !rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
-				return false
-			}
-
-			now := rl.GetTime()
-			double_click_interval := global_app_config.state.double_click_interval
-			last_click_time := &global_app_config.state.last_click_time
-			last_clicked_row := &global_app_config.state.last_clicked_row
-
-			if hovered_index >= 0 &&
-			   hovered_index == last_clicked_row^ &&
-			   now - last_click_time^ <= double_click_interval {
-				log.debugf("dobule clicked index %v", hovered_index)
-				last_clicked_row^ = -1
-				return true
-			} else {
-				last_clicked_row^ = hovered_index
-				last_click_time^ = now
-				return false
-			}
-		}
-
-		// returns after opening new dir, we must skip frame because memory for old
-		// files is invalid
-		@(require_results)
-		open_entry :: proc(entry: FileEntry) -> bool {
-			current_path := global_app_config.state.path
-
-			path_to_open_temp, err := os.join_path(
-				{current_path, entry.name},
-				context.temp_allocator,
-			)
-			if err != nil {
-				log.errorf("failed to join paths: %v", err)
-				os.exit(1)
-			}
-
-			if entry.is_file {
-				// TODO: open task on separate thread
-				path_top_open_c_temp := strings.clone_to_cstring(
-					path_to_open_temp,
-					context.temp_allocator,
-				)
-				cmd := strings.join({"open", path_to_open_temp}, " ", context.temp_allocator)
-				cmd_c_temp := strings.clone_to_cstring(cmd)
-
-				log.debug("opening file: %v", cmd_c_temp)
-				libc.system(cmd_c_temp)
-
-				return false
-			} else {
-				log.debugf("openin directory: %v", path_to_open_temp)
-				path_to_open_abs, err := os.get_absolute_path(
-					path_to_open_temp,
-					context.temp_allocator,
-				)
-				if err != nil {
-					log.errorf("failed to get abs path: %v", err)
-					os.exit(1)
-				}
-				loaded_files := load_directory(path_to_open_abs)
-				move_files(loaded_files, &global_app_config.state.files)
-
-				delete(global_app_config.state.path)
-				global_app_config.state.path = strings.clone_from(path_to_open_temp)
-
-				global_app_config.state.selected_index = 0
-				global_app_config.state.last_click_time = 0
-				global_app_config.state.last_clicked_row = -1
-
-				return true
-			}
-		}
-
-		skip_frame := false
-		if hover {
-			if is_double_clicked(index) {
-				skip_frame = open_entry(record)
-			} else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
-				global_app_config.state.selected_index = index
-			}
-		}
-
-		if skip_frame {
-			return true
-		}
-
-		color: rl.Color
-
-		// selected
-		if index == selected_index {
-			color = PALETTE.TERTIARY
-			// hover
-		} else if hover {
-			color = PALETTE.ACCENT
-			// darker stripe
-		} else if index % 2 == 0 {
-			color = rl.ColorAlpha(PALETTE.PRIMARY, 0.9)
-			// default stripe
-		} else {
-			color = PALETTE.PRIMARY
-		}
-
-		// ACTUAL RENDER
-		rl.DrawRectangleRec(rect, color)
-
-		return false
-	}
-
-	format_time :: proc(t: time.Time) -> (dd_mm_yyyy, hms: string) {
-		buf1: [time.MIN_YYYY_DATE_LEN]u8
-		dd_mm_yyyy = time.to_string_dd_mm_yyyy(t, buf1[:])
-		dd_mm_yyyy = strings.clone(dd_mm_yyyy)
-
-		buf2: [time.MIN_HMS_LEN]u8
-		hms = time.to_string_hms(t, buf2[:])
-		hms = strings.clone(hms)
-
-		return
-	}
-
-	format_size :: proc(size: i64) -> string {
-		// note: use base 10 for file sizes
-		kilo :: 1000
-		mega :: kilo * 1000
-		giga :: mega * 1000
-		tera :: giga * 1000
-
-		if size < kilo {
-			return fmt.tprint(size, "B")
-		}
-
-		if size < mega {
-			s_kilo := f32(size) / f32(kilo)
-			return fmt.tprintf("%.f KB", s_kilo)
-		}
-
-		if size < giga {
-			s_mega := f32(size) / f32(mega)
-			return fmt.tprintf("%.1f MB", s_mega)
-		}
-
-		if size < tera {
-			s_giga := f32(size) / f32(giga)
-			return fmt.tprintf("%.2f GB", s_giga)
-		}
-
-		log.error(size, "is above Tera byte?")
-		os.exit(1)
-	}
-}
-
-get_stripe_height :: proc(font_size: f32) -> i32 {
-	return i32(font_size + (font_size / 2))
-}
-
 render :: proc() {
 	rl.BeginDrawing()
 	defer rl.EndDrawing()
-
-	window_width := rl.GetScreenWidth()
-	window_height := rl.GetScreenHeight()
 
 	render_fps_in_window_title()
 	render_background()
 
 	files := global_app_config.state.files
 
-	stripe_height := get_stripe_height(f32(global_app_config.font_size))
-	max_screen_stripes := min(window_height / stripe_height, i32(len(files)))
-	// max_screen_stripes := window_height / stripe_height
-
 	render_entries(files)
+	render_border()
 
-	padding := global_app_config.padding
+	return
 
-	window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
+	/* procedures ***************************************************************/
 
-	rl.DrawRectangleLinesEx(window_border, f32(padding), PALETTE.BACKGROUND)
+	render_border :: proc() {
+		window_width := global_app_config.window_width
+		window_height := global_app_config.window_height
+		padding := global_app_config.padding
+		window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
+
+		rl.DrawRectangleLinesEx(window_border, f32(padding), PALETTE.BACKGROUND)
+	}
+
+	render_fps_in_window_title :: proc() {
+		fps := rl.GetFPS()
+		frame_time_ms := rl.GetFrameTime() * 1000
+
+		window_title := strings.clone_to_cstring(
+			global_app_config.window_title,
+			context.temp_allocator,
+		)
+
+		fpsText := rl.TextFormat("%s - FPS: %d - %.2f ms", window_title, fps, frame_time_ms)
+
+		rl.SetWindowTitle(fpsText)
+	}
+
+	render_background :: proc() {
+		rl.ClearBackground(PALETTE.BACKGROUND)
+	}
+
+	render_entries :: proc(entries: [dynamic]FileEntry) {
+		if global_font == nil {
+			return
+		}
+
+		font := global_font.?
+		padding := global_app_config.padding
+		font_size := f32(global_app_config.font_size)
+		window_height := global_app_config.window_height
+
+		for &record, index in entries {
+			// TODO: not needed as procedure?
+			get_text_y :: proc(padding: i32, index: i32, font_size: f32) -> f32 {
+				// return f32(2 * padding) + (f32(index) * font_size * LINE_HEIGHT)
+				return f32(
+					(f32(padding) * LINE_HEIGHT) + f32(get_stripe_height(font_size) * index),
+				)
+				// return f32(f32(index) * font_size) + auto_cast padding
+			}
+
+			text_y := get_text_y(padding, auto_cast index, font_size)
+
+			// we are outside of screen, stop rendering
+			if text_y >= f32(window_height) {
+				return
+			}
+
+			window_width := global_app_config.window_width
+			skip_frame := render_record_bg(record, auto_cast index, text_y, window_width)
+			if skip_frame {
+				break
+			}
+
+			text_x := f32(2 * padding)
+
+
+			if index == 0 {
+				c_record_info := rl.TextFormat("| %s |", record.name)
+				rl.DrawTextEx(
+					font,
+					c_record_info,
+					{text_x, text_y},
+					f32(font_size),
+					0,
+					PALETTE.FONT,
+				)
+				continue
+			}
+
+			size := format_size(record.size, context.temp_allocator)
+			dd_mm_yyyy, hms := format_time(record.modified, context.temp_allocator)
+
+			if !record.is_file {
+				size = "--"
+			}
+
+			c_record_info := rl.TextFormat(
+				"| %s | %s | %s at %s |",
+				record.name,
+				size,
+				dd_mm_yyyy,
+				hms,
+			)
+
+
+			rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALETTE.FONT)
+		}
+
+		/* procedures *************************************************************/
+
+		get_stripe_height :: proc(font_size: f32) -> i32 {
+			return i32(font_size + (font_size / 2))
+		}
+
+		// we must skip frame if true was returned
+		@(require_results)
+		render_record_bg :: proc(
+			record: FileEntry,
+			index: i32,
+			text_y: f32,
+			window_height: c.int,
+		) -> bool {
+			window_width := global_app_config.window_width
+			padding := global_app_config.padding
+			font_size := f32(global_app_config.font_size)
+			selected_index := global_app_config.state.selected_index
+			stripe_height := get_stripe_height(font_size)
+
+			rect: rl.Rectangle = {
+				auto_cast padding,
+				f32(text_y) - (f32(padding) / 2.0),
+				f32(window_width - 2 * padding),
+				f32(stripe_height),
+			}
+
+			mouse_position := rl.GetMousePosition()
+			hover := rl.CheckCollisionPointRec(mouse_position, rect)
+
+			is_double_clicked :: proc(hovered_index: i32) -> bool {
+				if !rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
+					return false
+				}
+
+				now := rl.GetTime()
+				double_click_interval := global_app_config.state.double_click_interval
+				last_click_time := &global_app_config.state.last_click_time
+				last_clicked_row := &global_app_config.state.last_clicked_row
+
+				if hovered_index >= 0 &&
+				   hovered_index == last_clicked_row^ &&
+				   now - last_click_time^ <= double_click_interval {
+					log.debugf("double clicked index %v", hovered_index)
+					last_clicked_row^ = -1
+					return true
+				} else {
+					last_clicked_row^ = hovered_index
+					last_click_time^ = now
+					return false
+				}
+			}
+
+			// returns after opening new dir, we must skip frame because memory for old
+			// files is invalid
+			@(require_results)
+			open_entry :: proc(entry: FileEntry) -> bool {
+				current_path := global_app_config.state.path
+
+				path_to_open_temp, err := os.join_path(
+					{current_path, entry.name},
+					context.temp_allocator,
+				)
+				if err != nil {
+					log.errorf("failed to join paths: %v", err)
+					os.exit(1)
+				}
+
+				if entry.is_file {
+					// TODO: open task on separate thread
+					path_top_open_c_temp := strings.clone_to_cstring(
+						path_to_open_temp,
+						context.temp_allocator,
+					)
+					cmd := strings.join({"open", path_to_open_temp}, " ", context.temp_allocator)
+					cmd_c_temp := strings.clone_to_cstring(cmd, context.temp_allocator)
+
+					log.debug("opening file: %v", cmd_c_temp)
+					libc.system(cmd_c_temp)
+
+					return false
+				} else {
+					log.debugf("opening directory: %v", path_to_open_temp)
+					path_to_open_abs, err := os.get_absolute_path(
+						path_to_open_temp,
+						context.temp_allocator,
+					)
+					if err != nil {
+						log.errorf("failed to get abs path: %v", err)
+						os.exit(1)
+					}
+					loaded_files := load_directory(path_to_open_abs)
+					move_files(loaded_files, &global_app_config.state.files)
+
+					delete(global_app_config.state.path)
+					global_app_config.state.path = strings.clone_from(path_to_open_temp)
+
+					global_app_config.state.selected_index = 0
+					global_app_config.state.last_click_time = 0
+					global_app_config.state.last_clicked_row = -1
+
+					return true
+				}
+			}
+
+			skip_frame := false
+			if hover {
+				if is_double_clicked(index) {
+					skip_frame = open_entry(record)
+				} else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
+					global_app_config.state.selected_index = index
+				}
+			}
+
+			if skip_frame {
+				return true
+			}
+
+			color: rl.Color
+
+			// selected
+			if index == selected_index {
+				color = PALETTE.TERTIARY
+				// hover
+			} else if hover {
+				color = PALETTE.ACCENT
+				// darker stripe
+			} else if index % 2 == 0 {
+				color = rl.ColorAlpha(PALETTE.PRIMARY, 0.9)
+				// default stripe
+			} else {
+				color = PALETTE.PRIMARY
+			}
+
+			// ACTUAL RENDER
+			rl.DrawRectangleRec(rect, color)
+
+			return false
+		}
+
+		// returned values should be deleted by caller
+		format_time :: proc(
+			t: time.Time,
+			allocator := context.allocator,
+		) -> (
+			dd_mm_yyyy, hms: string,
+		) {
+			buf1: [time.MIN_YYYY_DATE_LEN]u8
+			dd_mm_yyyy = time.to_string_dd_mm_yyyy(t, buf1[:])
+			dd_mm_yyyy = strings.clone(dd_mm_yyyy, allocator)
+
+			buf2: [time.MIN_HMS_LEN]u8
+			hms = time.to_string_hms(t, buf2[:])
+			hms = strings.clone(hms, allocator)
+
+			return dd_mm_yyyy, hms
+		}
+
+		// returned string should be freed by caller
+		format_size :: proc(size: i64, allocator := context.allocator) -> string {
+			// note: use base 10 for file sizes
+			kilo :: 1000
+			mega :: kilo * 1000
+			giga :: mega * 1000
+			tera :: giga * 1000
+
+			if size < kilo {
+				return fmt.aprintf("%v B", size, allocator = allocator)
+			}
+
+			if size < mega {
+				s_kilo := f32(size) / f32(kilo)
+				return fmt.aprintf("%.f KB", s_kilo, allocator = allocator)
+			}
+
+			if size < giga {
+				s_mega := f32(size) / f32(mega)
+				return fmt.aprintf("%.1f MB", s_mega, allocator = allocator)
+			}
+
+			if size < tera {
+				s_giga := f32(size) / f32(giga)
+				return fmt.aprintf("%.2f GB", s_giga, allocator = allocator)
+			}
+
+			log.error(size, "is above Tera byte?")
+			os.exit(1)
+		}
+		/**************************************************************************/
+	}
+
+	/* **************************************************************************/
 }
