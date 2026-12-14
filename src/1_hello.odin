@@ -6,9 +6,7 @@ import "core:fmt"
 import "core:log"
 import "core:mem"
 import vmem "core:mem/virtual"
-import "core:nbio"
 import "core:os"
-import "core:strings"
 import rl "vendor:raylib"
 
 /* CONSTANT VALUES ************************************************************/
@@ -106,7 +104,7 @@ _main :: proc() {
 
 	/* event loop ****************************************************************/
 	// TODO: do i need that event loop?
-	// it is not very usefull right now
+	// it is not very useful right now
 	// log.debug("init event loop")
 	// err := nbio.acquire_thread_event_loop()
 	// defer nbio.release_thread_event_loop()

@@ -79,8 +79,8 @@ save_app_config :: proc() {
 /*
 Initialized `global_cfg` variable based on passed pointer.
 
-Checks all values wheter they are initialized. If don't they will be set to
-deafult.
+Checks all values whether they are initialized. If don't they will be set to
+default.
 
 If passed pointer is nil then all values will be set to default ones.
 */

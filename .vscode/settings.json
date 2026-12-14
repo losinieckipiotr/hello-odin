@@ -11,9 +11,11 @@
     "HIGHDPI",
     "libc",
     "MSAA",
+    "nbio",
     "nsec",
     "panicf",
     "println",
+    "rawptr",
     "raylib",
     "roboto",
     "sprintf",
@@ -23,6 +25,8 @@
     "tprintf",
     "unmarshal",
     "vmem",
-    "vsnprintf"
-  ]
+    "vsnprintf",
+    "vsync",
+    "warnf"
+  ],
 }

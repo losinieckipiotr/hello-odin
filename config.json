@@ -1,8 +1,8 @@
 {
-	"window_width": 600,
+	"window_width": 626,
 	"window_height": 546,
-	"window_position_x": 629,
-	"window_position_y": 214,
+	"window_position_x": 1203,
+	"window_position_y": 159,
 	"is_maximized": false,
 	"window_title": "Hello Raylib",
 	"target_fps": 0,
@@ -66,6 +66,14 @@
 				"size": 160,
 				"modified": {
 					"_nsec": 1751900850157291975
+				}
+			},
+			{
+				"name": "Obsidian",
+				"is_file": false,
+				"size": 67,
+				"modified": {
+					"_nsec": 1774698808743260639
 				}
 			},
 			{

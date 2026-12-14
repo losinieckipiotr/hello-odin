@@ -1,25 +1,16 @@
 package hello
 
-import "core:fmt"
 import "core:log"
-import "core:nbio"
 import "core:os"
 import "core:slice"
 import "core:strings"
 import "core:time"
-
 
 AppState :: struct {
 	show_hidden_files: bool,
 	path:              string,
 	files:             [dynamic]FileEntry,
 }
-
-// global_state: AppState = {
-// 	show_hidden_files = false,
-// 	path              = "",
-// 	files             = {},
-// }
 
 FileEntry :: struct {
 	name:     string,
@@ -54,52 +45,40 @@ load_home_directory :: proc() -> [dynamic]FileEntry {
 
 	file_entries := make([dynamic]FileEntry)
 
+
 	for entry, index in entries {
-		new_entry := FileEntry{}
-
-		if entry.type == os.File_Type.Regular {
-			// skip hidden files
-			// TODO: refactor - NIE ZAPOMNIEC O FOLDERACH NIZEJ
+		should_skip_hidden_entry :: proc(entry: os.File_Info) -> bool {
 			if !global_app_config.state.show_hidden_files {
 				if strings.starts_with(entry.name, ".") {
-					continue
+					return true
 				}
 			}
 
-			name := strings.clone(entry.name)
-			// name := entry.name
-
-			new_entry.name = name
-			new_entry.is_file = true
-			new_entry.size = entry.size
-			new_entry.modified = entry.modification_time
-
-			append(&file_entries, new_entry)
-			// log.warnf("&new_entry: %p", &new_entry)
-
-		} else if entry.type == os.File_Type.Directory {
-
-			// skip hidden directories
-			if !global_app_config.state.show_hidden_files {
-				if strings.starts_with(entry.name, ".") {
-					continue
-				}
-			}
-
-			name := strings.clone(entry.name)
-			// name := entry.name
-
-			new_entry.name = name
-			new_entry.is_file = false
-			new_entry.size = entry.size
-			new_entry.modified = entry.modification_time
-
-			append(&file_entries, new_entry)
+			return false
 		}
+
+
+		if should_skip_hidden_entry(entry) {
+			continue
+		}
+
+		copy_file_info_to_entry :: proc(file_info: os.File_Info) -> FileEntry {
+			new_entry := FileEntry{}
+
+			name := strings.clone(file_info.name)
+			new_entry.name = name
+			new_entry.is_file = file_info.type == os.File_Type.Regular
+			new_entry.size = file_info.size
+			new_entry.modified = file_info.modification_time
+
+			return new_entry
+		}
+
+		new_entry := copy_file_info_to_entry(entry)
+		append(&file_entries, new_entry)
 	}
 
 	slice.sort_by(file_entries[:], sort_entries_first_dirs_by_name_asc)
-
 
 	return file_entries
 }

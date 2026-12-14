@@ -17,7 +17,7 @@ show_message_box := false
 ColorPallette :: struct {
 	PRIMARY:    rl.Color,
 	SECONDARY:  rl.Color,
-	TERIARY:    rl.Color,
+	TERTIARY:   rl.Color,
 	BACKGROUND: rl.Color,
 	ACCENT:     rl.Color,
 	FONT:       rl.Color,
@@ -25,15 +25,15 @@ ColorPallette :: struct {
 
 COLOR_PRIMARY :: rl.Color{0x1A, 0x30, 0x37, 0xFF}
 COLOR_SECONDARY :: rl.Color{0x42, 0x57, 0x61, 0xFF}
-COLOR_TERIARY :: rl.Color{0x45, 0x21, 0x44, 0xFF}
+COLOR_TERTIARY :: rl.Color{0x45, 0x21, 0x44, 0xFF}
 COLOR_BACKGROUND :: rl.Color{0x0C, 0x09, 0x10, 0xFF}
 COLOR_ACCENT :: rl.Color{0xCC, 0x55, 0x00, 0xFF}
 COLOR_FONT :: rl.Color{0xFF, 0xFF, 0xFF, 0xFF}
 
-PALLETE :: ColorPallette {
+PALETTE :: ColorPallette {
 	PRIMARY    = COLOR_PRIMARY,
 	SECONDARY  = COLOR_SECONDARY,
-	TERIARY    = COLOR_TERIARY,
+	TERTIARY   = COLOR_TERTIARY,
 	BACKGROUND = COLOR_BACKGROUND,
 	ACCENT     = COLOR_ACCENT,
 	FONT       = COLOR_FONT,
@@ -52,7 +52,7 @@ render_fps_in_window_title :: proc() {
 }
 
 render_background :: proc() {
-	rl.ClearBackground(PALLETE.BACKGROUND)
+	rl.ClearBackground(PALETTE.BACKGROUND)
 }
 
 get_text_y :: proc(padding: i32, index: i32, font_size: f32) -> f32 {
@@ -98,7 +98,7 @@ render_records :: proc(files: [dynamic]FileEntry) {
 		text_x := f32(2 * padding)
 		text_y := get_text_y(padding, auto_cast index, font_size)
 
-		rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALLETE.FONT)
+		rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALETTE.FONT)
 	}
 
 	renderStripe :: proc(index: i32) {
@@ -131,13 +131,13 @@ render_records :: proc(files: [dynamic]FileEntry) {
 
 		color: rl.Color
 		if hover {
-			color = PALLETE.ACCENT
+			color = PALETTE.ACCENT
 		} else if index == 0 {
-			color = PALLETE.TERIARY
+			color = PALETTE.TERTIARY
 		} else if index % 2 == 0 {
-			color = PALLETE.PRIMARY
+			color = PALETTE.PRIMARY
 		} else {
-			color = rl.ColorAlpha(PALLETE.PRIMARY, 0.9)
+			color = rl.ColorAlpha(PALETTE.PRIMARY, 0.9)
 		}
 
 		rl.DrawRectangleRec(rect, color)
@@ -214,7 +214,7 @@ render :: proc() {
 
 	window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
 
-	rl.DrawRectangleLinesEx(window_border, f32(padding), PALLETE.BACKGROUND)
+	rl.DrawRectangleLinesEx(window_border, f32(padding), PALETTE.BACKGROUND)
 
 	if rl.GuiButton(
 		{
