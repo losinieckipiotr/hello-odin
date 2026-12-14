@@ -134,7 +134,7 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 	g.state.files = cfg.state.files
 	g.state.selected_index = def_int(cfg.state.selected_index, 0)
 
-	// g.state.last_click_time = 0.0 // not serialized
+	// g.state.last_click_time = 0.0 // not serialized, so it's 0 by default
 	g.state.last_clicked_row = -1 // not serialized and cannot be 0 by defaut
 	g.state.double_click_interval = f64(NS.Event.doubleClickInterval()) // not serialized
 

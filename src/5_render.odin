@@ -71,7 +71,10 @@ render_entries :: proc(entries: [dynamic]FileEntry) {
 	font_size := f32(global_app_config.font_size)
 
 	for &record, index in entries {
-		renderRecord(record, auto_cast index)
+		skip_frame := renderRecord(record, auto_cast index)
+		if skip_frame {
+			break
+		}
 
 		text_x := f32(2 * padding)
 		text_y := get_text_y(padding, auto_cast index, font_size)
@@ -105,7 +108,9 @@ render_entries :: proc(entries: [dynamic]FileEntry) {
 		rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALETTE.FONT)
 	}
 
-	renderRecord :: proc(record: FileEntry, index: i32) {
+	// we must skip frame if true was returned
+	@(require_results)
+	renderRecord :: proc(record: FileEntry, index: i32) -> bool {
 		window_width := rl.GetScreenWidth()
 		window_height := rl.GetScreenHeight()
 		padding := global_app_config.padding
@@ -151,37 +156,69 @@ render_entries :: proc(entries: [dynamic]FileEntry) {
 			}
 		}
 
-		open_entry :: proc(entry: FileEntry) {
+		// returns after opening new dir, we must skip frame because memory for old
+		// files is invalid
+		@(require_results)
+		open_entry :: proc(entry: FileEntry) -> bool {
 			current_path := global_app_config.state.path
 
-			path_to_open, err := os.join_path({current_path, entry.name}, context.temp_allocator)
+			path_to_open_temp, err := os.join_path(
+				{current_path, entry.name},
+				context.temp_allocator,
+			)
 			if err != nil {
 				log.errorf("failed to join paths: %v", err)
 				os.exit(1)
 			}
 
-			c_path_top_open := strings.clone_to_cstring(path_to_open, context.temp_allocator)
-
-			cmd := strings.join({"open", path_to_open}, " ", context.temp_allocator)
-			cmd_c := strings.clone_to_cstring(cmd)
-
-			log.debug("opening path: %v", cmd_c)
-
 			if entry.is_file {
 				// TODO: open task on separate thread
-				libc.system(cmd_c)
+				path_top_open_c_temp := strings.clone_to_cstring(
+					path_to_open_temp,
+					context.temp_allocator,
+				)
+				cmd := strings.join({"open", path_to_open_temp}, " ", context.temp_allocator)
+				cmd_c_temp := strings.clone_to_cstring(cmd)
+
+				log.debug("opening file: %v", cmd_c_temp)
+				libc.system(cmd_c_temp)
+
+				return false
 			} else {
-				log.warn("Not implemented")
+				log.debugf("openin directory: %v", path_to_open_temp)
+				path_to_open_abs, err := os.get_absolute_path(
+					path_to_open_temp,
+					context.temp_allocator,
+				)
+				if err != nil {
+					log.errorf("failed to get abs path: %v", err)
+					os.exit(1)
+				}
+				loaded_files := load_directory(path_to_open_abs)
+				move_files(loaded_files, &global_app_config.state.files)
+
+				delete(global_app_config.state.path)
+				global_app_config.state.path = strings.clone_from(path_to_open_temp)
+
+				global_app_config.state.selected_index = 0
+				global_app_config.state.last_click_time = 0
+				global_app_config.state.last_clicked_row = -1
+
+				return true
 			}
 		}
 
+		skip_frame := false
 		if hover {
 			if is_double_clicked(index) {
-				log.debugf("TODO: open dir / file at index %v", index)
-				open_entry(record)
+				skip_frame = open_entry(record)
 			} else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
 				global_app_config.state.selected_index = index
 			}
+		}
+
+		if skip_frame {
+			return true
 		}
 
 		color: rl.Color
@@ -202,6 +239,8 @@ render_entries :: proc(entries: [dynamic]FileEntry) {
 
 		// ACTUAL RENDER
 		rl.DrawRectangleRec(rect, color)
+
+		return false
 	}
 
 	format_time :: proc(t: time.Time) -> (dd_mm_yyyy, hms: string) {
@@ -274,40 +313,4 @@ render :: proc() {
 	window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
 
 	rl.DrawRectangleLinesEx(window_border, f32(padding), PALETTE.BACKGROUND)
-
-	// if rl.GuiButton(
-	// 	{
-	// 		f32(window_width - (2 * padding) - 120),
-	// 		f32(window_height - (2 * padding) - 30),
-	// 		120,
-	// 		30,
-	// 	},
-	// 	"#191#Show Message",
-	// ) {
-	// 	show_message_box = true
-	// }
-
-	// if show_message_box {
-	// 	btn_active: c.int = -1
-	// 	rl.GuiMessageBox(
-	// 		{85, 70, 250, 100},
-	// 		"#191#Message Box",
-	// 		"Hi! This is a message!",
-	// 		"Ok;Cancel",
-	// 		&btn_active,
-	// 	)
-
-	// 	if btn_active >= 0 {
-	// 		show_message_box = false
-
-	// 		switch btn_active {
-	// 		case 0:
-	// 			log.info("X clicked")
-	// 		case 1:
-	// 			log.info("Ok clicked")
-	// 		case 2:
-	// 			log.info("Cancel clicked")
-	// 		}
-	// 	}
-	// }
 }

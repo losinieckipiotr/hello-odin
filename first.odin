@@ -303,14 +303,18 @@ main :: proc() {
 		}
 
 		watch_source_files_or_app_exit :: proc(app_pid: Maybe(posix.pid_t)) -> WatchModeEvent {
-			// TODO: resolve path
-			fmt.println("watching source files at:", SOURCE_FILES_DIR_NAME)
+			path, err := os.get_absolute_path(SOURCE_FILES_DIR_NAME, context.allocator)
+			assert(err != nil)
+			defer {
+				delete(path)
+			}
+			fmt.println("watching source files at:", path)
 
-			watcher := watch_src_files()
+			watcher := watch_src_files(path)
 			defer fsw.destroy(watcher)
 
-			watch_src_files :: proc() -> fsw.Watcher_Recursive {
-				watcher, err := fsw.watch_dir_recursive(SOURCE_FILES_DIR_NAME)
+			watch_src_files :: proc(path: string) -> fsw.Watcher_Recursive {
+				watcher, err := fsw.watch_dir_recursive(path)
 				if err != nil {
 					log.error("Failed to watch src directory:", err)
 					os.exit(1)

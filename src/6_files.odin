@@ -10,7 +10,7 @@ import "core:time"
 AppState :: struct {
 	show_hidden_files:     bool,
 	path:                  string,
-	files:                 [dynamic]FileEntry,
+	files:                 [dynamic]FileEntry `json:"-"`,
 	selected_index:        i32,
 	last_click_time:       f64 `json:"-"`,
 	last_clicked_row:      i32 `json:"-"`,
@@ -32,9 +32,9 @@ destroy_files :: proc(files: [dynamic]FileEntry) {
 	delete(files)
 }
 
-load_home_directory :: proc() -> [dynamic]FileEntry {
-	directory :: "/Users/piotrlosiniecki"
-	log.debugf("Loading files from %v", directory)
+load_directory :: proc(directory: string) -> [dynamic]FileEntry {
+	assert(os.is_absolute_path(directory), directory)
+	log.debugf("loading files from %v", directory)
 
 	dir_handle, open_err := os.open(directory)
 	if open_err != nil {
