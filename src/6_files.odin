@@ -6,10 +6,16 @@ import "core:slice"
 import "core:strings"
 import "core:time"
 
+// TODO: refactor, this should be in config
 AppState :: struct {
-	show_hidden_files: bool,
-	path:              string,
-	files:             [dynamic]FileEntry,
+	show_hidden_files:     bool,
+	path:                  string,
+	files:                 [dynamic]FileEntry,
+	selected_index:        i32,
+	last_click_time:       f64 `json:"-"`,
+	last_clicked_row:      i32 `json:"-"`,
+	// 	Seconds, matching rl.GetTime()
+	double_click_interval: f64 `json:"-"`,
 }
 
 FileEntry :: struct {
@@ -28,7 +34,7 @@ destroy_files :: proc(files: [dynamic]FileEntry) {
 
 load_home_directory :: proc() -> [dynamic]FileEntry {
 	directory :: "/Users/piotrlosiniecki"
-	log.debug("Loading files from\"", directory, "\"")
+	log.debugf("Loading files from %v", directory)
 
 	dir_handle, open_err := os.open(directory)
 	if open_err != nil {
@@ -44,7 +50,6 @@ load_home_directory :: proc() -> [dynamic]FileEntry {
 	entries, read_err = os.read_all_directory(dir_handle, context.allocator)
 
 	file_entries := make([dynamic]FileEntry)
-
 
 	for entry, index in entries {
 		should_skip_hidden_entry :: proc(entry: os.File_Info) -> bool {
@@ -79,6 +84,9 @@ load_home_directory :: proc() -> [dynamic]FileEntry {
 	}
 
 	slice.sort_by(file_entries[:], sort_entries_first_dirs_by_name_asc)
+
+	// add parent dir entry always at the beginning
+	inject_at(&file_entries, 0, {name = strings.clone_from(".."), is_file = false})
 
 	return file_entries
 }

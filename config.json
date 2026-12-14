@@ -1,8 +1,8 @@
 {
 	"window_width": 626,
-	"window_height": 546,
-	"window_position_x": 1203,
-	"window_position_y": 159,
+	"window_height": 560,
+	"window_position_x": 1165,
+	"window_position_y": 167,
 	"is_maximized": false,
 	"window_title": "Hello Raylib",
 	"target_fps": 0,
@@ -12,6 +12,14 @@
 		"show_hidden_files": false,
 		"path": "/Users/piotrlosiniecki",
 		"files": [
+			{
+				"name": "..",
+				"is_file": false,
+				"size": 0,
+				"modified": {
+					"_nsec": 0
+				}
+			},
 			{
 				"name": "Applications",
 				"is_file": false,
@@ -191,11 +199,12 @@
 			{
 				"name": "IMG_1563.HEIC",
 				"is_file": true,
-				"size": 1274018,
+				"size": 1189840,
 				"modified": {
-					"_nsec": 1714073047000000000
+					"_nsec": 1797213538806031641
 				}
 			}
-		]
+		],
+		"selected_index": 10
 	}
 }

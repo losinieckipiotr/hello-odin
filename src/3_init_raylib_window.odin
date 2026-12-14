@@ -21,7 +21,14 @@ init_raylib_window :: proc() {
 	rl.SetTraceLogCallback(raylib_trace_cb)
 
 	// TODO: remove WINDOW_TOPMOST for release builds
-	flags := rl.ConfigFlags{.WINDOW_HIGHDPI, .WINDOW_RESIZABLE, .MSAA_4X_HINT, .WINDOW_TOPMOST}
+	flags := rl.ConfigFlags {
+		.WINDOW_HIGHDPI,
+		.WINDOW_RESIZABLE,
+		.MSAA_4X_HINT,
+		.WINDOW_TOPMOST,
+		// TODO: vsync should be in release
+		// .VSYNC_HINT,
+	}
 	rl.SetConfigFlags(flags)
 
 	window_width := global_app_config.window_width

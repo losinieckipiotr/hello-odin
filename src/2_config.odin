@@ -1,11 +1,11 @@
 package hello
 
+import fsw "../vendor/odin-fsw"
 import "core:encoding/json"
 import "core:log"
 import "core:os"
 import "core:strings"
-
-import fsw "../vendor/odin-fsw"
+import NS "vendor:darwin/AppKit"
 
 DEFAULT_WINDOW_WIDTH :: 600
 DEFAULT_WINDOW_HEIGHT :: 480
@@ -85,7 +85,7 @@ default.
 If passed pointer is nil then all values will be set to default ones.
 */
 app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
-	log.debugf("app_config_init for: %v", app_config_ptr^)
+	log.debugf("app_config_init")
 
 	cfg: ^App_Config
 	save_because_load_failed := false
@@ -132,6 +132,11 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 	g.state.show_hidden_files = def_bool(cfg.state.show_hidden_files, false)
 	g.state.path = def_str(cfg.state.path, DEFAULT_APP_PATH)
 	g.state.files = cfg.state.files
+	g.state.selected_index = def_int(cfg.state.selected_index, 0)
+
+	// g.state.last_click_time = 0.0 // not serialized
+	g.state.last_clicked_row = -1 // not serialized and cannot be 0 by defaut
+	g.state.double_click_interval = f64(NS.Event.doubleClickInterval()) // not serialized
 
 	log.debugf("global_cfg initialized")
 
@@ -163,10 +168,10 @@ watch_config_file :: proc() -> fsw.Watcher_File {
 }
 
 reload_app_config :: proc() {
+	log.debugf("reload_app_config")
+
 	app_config_destroy()
 	config := load_app_config()
-
-	log.debug(config)
 
 	app_config_init(&config.?)
 }

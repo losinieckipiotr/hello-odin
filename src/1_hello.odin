@@ -151,7 +151,7 @@ handle_config_events :: proc(watcher: ^fsw.Watcher_File) {
 	events := fsw.get_events(watcher, context.temp_allocator)
 
 	for event in events {
-		log.debugf("Config file event %#v:", event)
+		log.debugf("Config file event %v:", event)
 
 		reload_app_config()
 

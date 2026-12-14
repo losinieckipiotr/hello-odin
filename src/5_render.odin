@@ -1,12 +1,12 @@
 package hello
 
 import "core:c"
+import "core:c/libc"
 import "core:fmt"
 import "core:log"
 import "core:os"
 import "core:strings"
 import time "core:time"
-
 import rl "vendor:raylib"
 
 LINE_HEIGHT :: 1.5
@@ -61,20 +61,26 @@ get_text_y :: proc(padding: i32, index: i32, font_size: f32) -> f32 {
 	// return f32(f32(index) * font_size) + auto_cast padding
 }
 
-render_records :: proc(files: [dynamic]FileEntry) {
+render_entries :: proc(entries: [dynamic]FileEntry) {
 	if global_font == nil {
 		return
 	}
-	font := global_font.?
 
+	font := global_font.?
 	padding := global_app_config.padding
 	font_size := f32(global_app_config.font_size)
-	window_width := rl.GetScreenWidth()
-	window_height := rl.GetScreenHeight()
 
-	// line_idx: c.int = 0
-	for record, index in files {
-		renderStripe(auto_cast index)
+	for &record, index in entries {
+		renderRecord(record, auto_cast index)
+
+		text_x := f32(2 * padding)
+		text_y := get_text_y(padding, auto_cast index, font_size)
+
+		if index == 0 {
+			c_record_info := rl.TextFormat("| %s |", record.name)
+			rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALETTE.FONT)
+			continue
+		}
 
 		size := format_size(record.size)
 		dd_mm_yyyy, hms := format_time(record.modified)
@@ -95,17 +101,16 @@ render_records :: proc(files: [dynamic]FileEntry) {
 			hms,
 		)
 
-		text_x := f32(2 * padding)
-		text_y := get_text_y(padding, auto_cast index, font_size)
 
 		rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALETTE.FONT)
 	}
 
-	renderStripe :: proc(index: i32) {
+	renderRecord :: proc(record: FileEntry, index: i32) {
 		window_width := rl.GetScreenWidth()
 		window_height := rl.GetScreenHeight()
 		padding := global_app_config.padding
 		font_size := f32(global_app_config.font_size)
+		selected_index := global_app_config.state.selected_index
 
 
 		text_y := get_text_y(padding, index, font_size)
@@ -123,25 +128,80 @@ render_records :: proc(files: [dynamic]FileEntry) {
 		mouse_position := rl.GetMousePosition()
 		hover := rl.CheckCollisionPointRec(mouse_position, rect)
 
+		is_double_clicked :: proc(hovered_index: i32) -> bool {
+			if !rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
+				return false
+			}
+
+			now := rl.GetTime()
+			double_click_interval := global_app_config.state.double_click_interval
+			last_click_time := &global_app_config.state.last_click_time
+			last_clicked_row := &global_app_config.state.last_clicked_row
+
+			if hovered_index >= 0 &&
+			   hovered_index == last_clicked_row^ &&
+			   now - last_click_time^ <= double_click_interval {
+				log.debugf("dobule clicked index %v", hovered_index)
+				last_clicked_row^ = -1
+				return true
+			} else {
+				last_clicked_row^ = hovered_index
+				last_click_time^ = now
+				return false
+			}
+		}
+
+		open_entry :: proc(entry: FileEntry) {
+			current_path := global_app_config.state.path
+
+			path_to_open, err := os.join_path({current_path, entry.name}, context.temp_allocator)
+			if err != nil {
+				log.errorf("failed to join paths: %v", err)
+				os.exit(1)
+			}
+
+			c_path_top_open := strings.clone_to_cstring(path_to_open, context.temp_allocator)
+
+			cmd := strings.join({"open", path_to_open}, " ", context.temp_allocator)
+			cmd_c := strings.clone_to_cstring(cmd)
+
+			log.debug("opening path: %v", cmd_c)
+
+			if entry.is_file {
+				// TODO: open task on separate thread
+				libc.system(cmd_c)
+			} else {
+				log.warn("Not implemented")
+			}
+		}
+
 		if hover {
-			if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
-				log.debugf("CLICKED ON LINE: %v", index)
+			if is_double_clicked(index) {
+				log.debugf("TODO: open dir / file at index %v", index)
+				open_entry(record)
+			} else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
+				global_app_config.state.selected_index = index
 			}
 		}
 
 		color: rl.Color
-		if hover {
-			color = PALETTE.ACCENT
-		} else if index == 0 {
+
+		// selected
+		if index == selected_index {
 			color = PALETTE.TERTIARY
+			// hover
+		} else if hover {
+			color = PALETTE.ACCENT
+			// darker stripe
 		} else if index % 2 == 0 {
-			color = PALETTE.PRIMARY
-		} else {
 			color = rl.ColorAlpha(PALETTE.PRIMARY, 0.9)
+			// default stripe
+		} else {
+			color = PALETTE.PRIMARY
 		}
 
+		// ACTUAL RENDER
 		rl.DrawRectangleRec(rect, color)
-
 	}
 
 	format_time :: proc(t: time.Time) -> (dd_mm_yyyy, hms: string) {
@@ -207,8 +267,7 @@ render :: proc() {
 	max_screen_stripes := min(window_height / stripe_height, i32(len(files)))
 	// max_screen_stripes := window_height / stripe_height
 
-	render_records(files)
-
+	render_entries(files)
 
 	padding := global_app_config.padding
 
@@ -216,39 +275,39 @@ render :: proc() {
 
 	rl.DrawRectangleLinesEx(window_border, f32(padding), PALETTE.BACKGROUND)
 
-	if rl.GuiButton(
-		{
-			f32(window_width - (2 * padding) - 120),
-			f32(window_height - (2 * padding) - 30),
-			120,
-			30,
-		},
-		"#191#Show Message",
-	) {
-		show_message_box = true
-	}
+	// if rl.GuiButton(
+	// 	{
+	// 		f32(window_width - (2 * padding) - 120),
+	// 		f32(window_height - (2 * padding) - 30),
+	// 		120,
+	// 		30,
+	// 	},
+	// 	"#191#Show Message",
+	// ) {
+	// 	show_message_box = true
+	// }
 
-	if show_message_box {
-		btn_active: c.int = -1
-		rl.GuiMessageBox(
-			{85, 70, 250, 100},
-			"#191#Message Box",
-			"Hi! This is a message!",
-			"Ok;Cancel",
-			&btn_active,
-		)
+	// if show_message_box {
+	// 	btn_active: c.int = -1
+	// 	rl.GuiMessageBox(
+	// 		{85, 70, 250, 100},
+	// 		"#191#Message Box",
+	// 		"Hi! This is a message!",
+	// 		"Ok;Cancel",
+	// 		&btn_active,
+	// 	)
 
-		if btn_active >= 0 {
-			show_message_box = false
+	// 	if btn_active >= 0 {
+	// 		show_message_box = false
 
-			switch btn_active {
-			case 0:
-				log.info("X clicked")
-			case 1:
-				log.info("Ok clicked")
-			case 2:
-				log.info("Cancel clicked")
-			}
-		}
-	}
+	// 		switch btn_active {
+	// 		case 0:
+	// 			log.info("X clicked")
+	// 		case 1:
+	// 			log.info("Ok clicked")
+	// 		case 2:
+	// 			log.info("Cancel clicked")
+	// 		}
+	// 	}
+	// }
 }
