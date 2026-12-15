@@ -193,20 +193,19 @@ render :: proc() {
 			stripe_y := f32(panel_y_plus_scroll) + f32(stripe_height) * f32(index)
 			text_y := stripe_y + (f32(stripe_height) - font_size) / 2.0
 
-			// we are outside of screen from top, skip this line
-			y_plus_height: i32 = auto_cast text_y + get_stripe_height(font_size, padding_y)
-			if y_plus_height < 0 {
+			// The entire row is above the panel.
+			if stripe_y + f32(stripe_height) <= f32(panel_y) {
 				continue
 			}
 
 			// The entire row is below the panel.
-			if stripe_y >= f32(panel_height) {
-				return
+			if stripe_y >= f32(panel_y + panel_height) {
+				break
 			}
 
 			// TODO: looks like scissor mode is very heavy, try to optimize later
 			// Clip both the row and its text to the panel bounds.
-			rl.BeginScissorMode(panel_x, 0, panel_width, panel_height)
+			rl.BeginScissorMode(panel_x, panel_y, panel_width, panel_height)
 
 			skip_frame := render_stripe(
 				record,
@@ -214,6 +213,7 @@ render :: proc() {
 				auto_cast stripe_x,
 				auto_cast stripe_y,
 				panel_width,
+				panel_y,
 				panel_height,
 				stripe_height,
 			)
@@ -255,7 +255,45 @@ render :: proc() {
 			rl.EndScissorMode()
 		}
 
+		render_scroll_bar(
+			panel_x,
+			panel_y,
+			panel_width,
+			panel_height,
+			f64(stripe_height) * f64(entries_len),
+			scroll_position,
+		)
+
 		/* procedures *************************************************************/
+
+		render_scroll_bar :: proc(
+			panel_x, panel_y, panel_width, panel_height: i32,
+			content_height, scroll_offset: f64,
+		) {
+			if panel_height <= 0 || content_height <= f64(panel_height) {
+				return // No scrolling needed.
+			}
+
+			track_height := f64(panel_height)
+			scroll_range := content_height - track_height
+			thumb_height := math.min(
+				track_height,
+				math.max(20.0, track_height * track_height / content_height),
+			)
+			progress := math.max(0.0, math.min(1.0, -scroll_offset / scroll_range))
+
+			bar_width: i32 = 16
+			bar_x := panel_x + panel_width - bar_width
+			bar_y := panel_y + i32(progress * (track_height - thumb_height))
+
+			rl.DrawRectangle(
+				bar_x,
+				bar_y,
+				bar_width,
+				i32(thumb_height),
+				rl.ColorAlpha(PALETTE.SECONDARY, 0.5),
+			)
+		}
 
 		// we must skip frame if true was returned
 		@(require_results)
@@ -265,6 +303,7 @@ render :: proc() {
 			stripe_x: i32,
 			stripe_y: i32,
 			panel_width: i32,
+			panel_y: i32,
 			panel_height: i32,
 			stripe_height: i32,
 		) -> bool {
@@ -280,7 +319,7 @@ render :: proc() {
 			mouse_position := rl.GetMousePosition()
 
 			hover: bool
-			if i32(mouse_position.y) > panel_height {
+			if mouse_position.y < f32(panel_y) || mouse_position.y >= f32(panel_y + panel_height) {
 				hover = false
 			} else {
 
