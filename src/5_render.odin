@@ -49,33 +49,33 @@ render :: proc() {
 	render_fps_in_window_title()
 	render_background()
 
-	font_size := global_app_config.font_size
 
 	get_stripe_height :: proc(font_size: f32) -> i32 {
 		return i32(font_size + (font_size / 2))
 	}
 
-	// scroll_start = (get_stripe_height(auto_cast font_size) * 40) * -1
-
 	when !IMAGE_POC {
 		files := global_app_config.state.files
+
+		font_size := global_app_config.font_size
+		stripe_height := get_stripe_height(auto_cast font_size)
+		window_height := global_app_config.window_height
+		files_len := len(files)
+		padding := global_app_config.padding
+
+		// note: we must reset accumulator if it is non zero
+		mouse_wheel_move := global_scroll_mouse_wheel_accumulator
+		if mouse_wheel_move != 0 {
+			global_scroll_mouse_wheel_accumulator = 0 // here is reset
+		}
+
+		max_scroll := f64(stripe_height * i32(files_len) - (window_height - 2 * padding)) * -1.0
+		min_position := math.min(max_scroll, 0)
+		scroll_position = math.max(min_position, math.min(scroll_position + mouse_wheel_move, 0))
+
 		render_entries(files, scroll_position)
 	}
 
-	stripe_height := get_stripe_height(auto_cast font_size)
-	window_height := global_app_config.window_height
-	files_len := len(files)
-	padding := global_app_config.padding
-
-	// note: we must reset accumulator if it is non zero
-	mouse_wheel_move := global_scroll_mouse_wheel_accumulator
-	if mouse_wheel_move != 0 {
-		global_scroll_mouse_wheel_accumulator = 0 // here is reset
-	}
-
-	max_scroll := f64(stripe_height * i32(files_len) - (window_height - 2 * padding)) * -1.0
-	scroll_position = math.max(max_scroll, math.min(scroll_position + mouse_wheel_move, 0))
-	// log.debugf("mouse_wheel_move: %v", mouse_wheel_move)
 
 	render_border()
 
@@ -187,7 +187,6 @@ render :: proc() {
 			// we are outside of screen from the other side, skip this line
 			y_plus_height: i32 = auto_cast text_y + get_stripe_height(font_size)
 			if y_plus_height < 0 {
-				log.debugf("skipping: %v", index)
 				continue
 			}
 

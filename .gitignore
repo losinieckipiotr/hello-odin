@@ -12,3 +12,4 @@ hello
 src.bin
 vendor/little_exif
 resources/test_images/
+config.json

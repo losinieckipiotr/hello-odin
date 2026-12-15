@@ -1,6 +1,7 @@
 package hello
 
 import "core:c/libc"
+import "core:fmt"
 import "core:log"
 import "core:os"
 import "core:slice"
@@ -143,10 +144,11 @@ open_entry :: proc(entry: FileEntry) -> bool {
 	if entry.is_file {
 		// TODO: open task on separate thread
 		path_top_open_c_temp := strings.clone_to_cstring(path_to_open_temp, context.temp_allocator)
-		cmd := strings.join({"open", path_to_open_temp}, " ", context.temp_allocator)
+		cmd := fmt.tprintf("open \"%v\"", path_to_open_temp)
 		cmd_c_temp := strings.clone_to_cstring(cmd, context.temp_allocator)
 
-		log.debug("opening file: %v", cmd_c_temp)
+		log.debugf("opening file: '%v'", cmd_c_temp)
+
 		libc.system(cmd_c_temp)
 
 		return false
