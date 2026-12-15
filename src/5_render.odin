@@ -45,51 +45,50 @@ scroll_position: f64 = 0
 render :: proc() {
 	rl.BeginDrawing()
 	defer rl.EndDrawing()
+	// reset custom scroll events accumulator
+	defer {
+		mouse_wheel_move := global_scroll_mouse_wheel_accumulator
+		if mouse_wheel_move != 0 {
+			global_scroll_mouse_wheel_accumulator = 0
+		}
+	}
 
 	render_fps_in_window_title()
 	render_background()
 
-
-	get_stripe_height :: proc(font_size: f32) -> i32 {
-		return i32(font_size + (font_size / 2))
-	}
-
 	when !IMAGE_POC {
 		files := global_app_config.state.files
 
-		font_size := global_app_config.font_size
-		stripe_height := get_stripe_height(auto_cast font_size)
+		window_width := global_app_config.window_width
 		window_height := global_app_config.window_height
-		files_len := len(files)
 		padding := global_app_config.padding
+		panel_x: i32 = padding
+		panel_y: i32 = padding
+		panel_width := window_width - 2 * padding
+		panel_height := window_height - 2 * padding
+		padding_x := padding
+		padding_y := padding / 2
 
-		// note: we must reset accumulator if it is non zero
-		mouse_wheel_move := global_scroll_mouse_wheel_accumulator
-		if mouse_wheel_move != 0 {
-			global_scroll_mouse_wheel_accumulator = 0 // here is reset
-		}
-
-		max_scroll := f64(stripe_height * i32(files_len) - (window_height - 2 * padding)) * -1.0
-		min_position := math.min(max_scroll, 0)
-		scroll_position = math.max(min_position, math.min(scroll_position + mouse_wheel_move, 0))
-
-		render_entries(files, scroll_position)
+		// render_panel_start()
+		// TODO: implement border
+		render_entries(files, panel_x, panel_y, panel_width, panel_height, padding, padding_y)
+		// render_panel_end()
 	}
 
 
-	render_border()
+	// render_border()
 
 	return
 
 	/* procedures ***************************************************************/
 
-	render_border :: proc() {
-		window_width := global_app_config.window_width
-		window_height := global_app_config.window_height
-		padding := global_app_config.padding
-		window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
+	PanelId :: distinct int
 
-		rl.DrawRectangleLinesEx(window_border, f32(padding), PALETTE.BACKGROUND)
+	render_panel_start :: proc(x: int, y: int, width: int, height: int, scroll: bool) -> PanelId {
+		return 1
+	}
+
+	render_panel_end :: proc(panel_id: int) {
 	}
 
 	render_fps_in_window_title :: proc() {
@@ -156,47 +155,72 @@ render :: proc() {
 		}
 	}
 
-	render_entries :: proc(entries: [dynamic]FileEntry, start_x: f64) {
+	render_entries :: proc(
+		entries: [dynamic]FileEntry,
+		panel_x: i32,
+		panel_y: i32,
+		panel_width: i32,
+		panel_height: i32,
+		padding_x: i32,
+		padding_y: i32,
+	) {
+		// TODO: move down
+		get_stripe_height :: proc(font_size: f32, padding_y: i32) -> i32 {
+			return i32(font_size + (font_size / 2)) + padding_y
+		}
+
+		// TODO: GLOBAL
 		if global_font == nil {
 			return
 		}
-
 		font := global_font.?
-		padding := global_app_config.padding
 		font_size := f32(global_app_config.font_size)
-		window_height := global_app_config.window_height
 
+		stripe_height := get_stripe_height(font_size, padding_y)
+		entries_len := len(entries)
+		max_scroll := f64(stripe_height * i32(entries_len) - panel_height) * -1.0
+		min_position := math.min(max_scroll, 0)
+		// TODO: GLOBAL
+		mouse_wheel_move := global_scroll_mouse_wheel_accumulator
+		scroll_position = math.max(min_position, math.min(scroll_position + mouse_wheel_move, 0))
+
+		// TODO: do not use global padding
+		panel_y_plus_scroll := i32(scroll_position) + panel_y
 		for &record, index in entries {
-			// TODO: not needed as procedure?
-			get_text_y :: proc(start_x: i32, padding: i32, font_size: f32, index: int) -> f32 {
-				// return f32(2 * padding) + (f32(index) * font_size * LINE_HEIGHT)
-				return f32(
-					f32(start_x + padding) + f32(get_stripe_height(font_size) * auto_cast index),
-				)
-				// return f32(f32(index) * font_size) + auto_cast padding
-			}
+			text_x := f32(panel_x + padding_x)
 
-			text_y := get_text_y(auto_cast start_x, padding, font_size, index)
+			stripe_x := text_x - f32(padding_x)
+			stripe_y := f32(panel_y_plus_scroll) + f32(stripe_height) * f32(index)
+			text_y := stripe_y + (f32(stripe_height) - font_size) / 2.0
 
-			// we are outside of screen, stop rendering
-			if text_y >= f32(window_height) {
-				return
-			}
-
-
-			// we are outside of screen from the other side, skip this line
-			y_plus_height: i32 = auto_cast text_y + get_stripe_height(font_size)
+			// we are outside of screen from top, skip this line
+			y_plus_height: i32 = auto_cast text_y + get_stripe_height(font_size, padding_y)
 			if y_plus_height < 0 {
 				continue
 			}
 
-			window_width := global_app_config.window_width
-			skip_frame := render_record_bg(record, auto_cast index, text_y, window_width)
-			if skip_frame {
-				break
+			// The entire row is below the panel.
+			if stripe_y >= f32(panel_height) {
+				return
 			}
 
-			text_x := f32(2 * padding)
+			// TODO: looks like scissor mode is very heavy, try to optimize later
+			// Clip both the row and its text to the panel bounds.
+			rl.BeginScissorMode(panel_x, 0, panel_width, panel_height)
+
+			skip_frame := render_stripe(
+				record,
+				auto_cast index,
+				auto_cast stripe_x,
+				auto_cast stripe_y,
+				panel_width,
+				panel_height,
+				stripe_height,
+			)
+			if skip_frame {
+				rl.EndScissorMode()
+				break
+			}
 
 			if index == 0 {
 				c_record_info := rl.TextFormat("| %s |", record.name)
@@ -208,6 +232,7 @@ render :: proc() {
 					0,
 					PALETTE.FONT,
 				)
+				rl.EndScissorMode()
 				continue
 			}
 
@@ -226,36 +251,41 @@ render :: proc() {
 				hms,
 			)
 
-
 			rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALETTE.FONT)
+			rl.EndScissorMode()
 		}
 
 		/* procedures *************************************************************/
 
-
 		// we must skip frame if true was returned
 		@(require_results)
-		render_record_bg :: proc(
+		render_stripe :: proc(
 			record: FileEntry,
 			index: i32,
-			text_y: f32,
-			window_height: c.int,
+			stripe_x: i32,
+			stripe_y: i32,
+			panel_width: i32,
+			panel_height: i32,
+			stripe_height: i32,
 		) -> bool {
-			window_width := global_app_config.window_width
-			padding := global_app_config.padding
-			font_size := f32(global_app_config.font_size)
+			// TODO: GLOBAL			
 			selected_index := global_app_config.state.selected_index
-			stripe_height := get_stripe_height(font_size)
-
 			rect: rl.Rectangle = {
-				auto_cast padding,
-				f32(text_y) - (f32(padding) / 2.0),
-				f32(window_width - 2 * padding),
+				auto_cast stripe_x,
+				auto_cast stripe_y,
+				f32(panel_width),
 				f32(stripe_height),
 			}
 
 			mouse_position := rl.GetMousePosition()
-			hover := rl.CheckCollisionPointRec(mouse_position, rect)
+
+			hover: bool
+			if i32(mouse_position.y) > panel_height {
+				hover = false
+			} else {
+
+				hover = rl.CheckCollisionPointRec(mouse_position, rect)
+			}
 
 			is_double_clicked :: proc(hovered_index: i32) -> bool {
 				if !rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
@@ -263,6 +293,7 @@ render :: proc() {
 				}
 
 				now := rl.GetTime()
+				// TODO: GLOBAL
 				double_click_interval := global_app_config.state.double_click_interval
 				last_click_time := &global_app_config.state.last_click_time
 				last_clicked_row := &global_app_config.state.last_clicked_row
@@ -285,6 +316,7 @@ render :: proc() {
 				if is_double_clicked(index) {
 					skip_frame = open_entry(record)
 				} else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
+					// TODO: GLOBAL
 					global_app_config.state.selected_index = index
 				}
 			}
@@ -366,5 +398,13 @@ render :: proc() {
 		/**************************************************************************/
 	}
 
+	render_border :: proc() {
+		window_width := global_app_config.window_width
+		window_height := global_app_config.window_height
+		padding := global_app_config.padding
+		window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
+
+		rl.DrawRectangleLinesEx(window_border, f32(padding), PALETTE.FONT)
+	}
 	/* **************************************************************************/
 }

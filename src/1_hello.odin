@@ -222,6 +222,7 @@ scroll_handler :: proc "c" (event: ^AppKit.Event) -> ^AppKit.Event {
 	// note :some inputs may generate coarse events then use `delta * row_height`
 	// but for my use case I will skip that
 	// precise := AppKit.Event_hasPreciseScrollingDeltas(event)
+	// fmt.printf("delta: %v, precise: %v\n", delta, precise)
 
 	// accumulate incoming events, accumulator reset should be done in rendering loop
 	global_scroll_mouse_wheel_accumulator = global_scroll_mouse_wheel_accumulator + delta

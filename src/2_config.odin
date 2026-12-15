@@ -127,6 +127,7 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 
 	g.target_fps = def_int(cfg.target_fps, DEFAULT_TARGET_FPS)
 	g.padding = def_int(cfg.padding, DEFAULT_PADDING)
+	// TODO: we should load / re-load font texture
 	g.font_size = def_int(cfg.font_size, DEFAULT_FONT_SIZE)
 
 	g.state.show_hidden_files = def_bool(cfg.state.show_hidden_files, false)
