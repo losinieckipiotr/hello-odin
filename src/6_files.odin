@@ -12,7 +12,8 @@ import "core:time"
 AppState :: struct {
 	show_hidden_files:     bool,
 	path:                  string,
-	files:                 [dynamic]FileEntry `json:"-"`,
+	// TODO needs to be save for hot reloading config file, but in release it is not needed
+	files:                 [dynamic]FileEntry,
 	selected_index:        i32,
 	last_click_time:       f64 `json:"-"`,
 	last_clicked_row:      i32 `json:"-"`,
