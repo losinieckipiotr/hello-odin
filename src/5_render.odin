@@ -276,22 +276,31 @@ render :: proc() {
 
 			track_height := f64(panel_height)
 			scroll_range := content_height - track_height
-			thumb_height := math.min(
-				track_height,
-				math.max(20.0, track_height * track_height / content_height),
+			thumb_height := i32(
+				math.min(
+					track_height,
+					math.max(20.0, track_height * track_height / content_height),
+				),
 			)
 			progress := math.max(0.0, math.min(1.0, -scroll_offset / scroll_range))
 
 			bar_width: i32 = 16
 			bar_x := panel_x + panel_width - bar_width
-			bar_y := panel_y + i32(progress * (track_height - thumb_height))
+			bar_y := panel_y + i32(progress * f64(panel_height - thumb_height))
 
+			rl.DrawRectangle(
+				bar_x,
+				panel_y,
+				bar_width,
+				i32(track_height),
+				rl.ColorAlpha(PALETTE.SECONDARY, 0.3),
+			)
 			rl.DrawRectangle(
 				bar_x,
 				bar_y,
 				bar_width,
-				i32(thumb_height),
-				rl.ColorAlpha(PALETTE.SECONDARY, 0.5),
+				thumb_height,
+				rl.ColorAlpha(PALETTE.SECONDARY, 1),
 			)
 		}
 
