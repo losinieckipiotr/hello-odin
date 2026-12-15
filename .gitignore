@@ -10,3 +10,5 @@ first
 first.old
 hello
 src.bin
+vendor/little_exif
+resources/test_images/

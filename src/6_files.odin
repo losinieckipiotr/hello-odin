@@ -1,5 +1,6 @@
 package hello
 
+import "core:c/libc"
 import "core:log"
 import "core:os"
 import "core:slice"
@@ -125,4 +126,47 @@ move_files :: proc(src: [dynamic]FileEntry, dest: ^[dynamic]FileEntry) {
 	delete_files(dest)
 
 	dest^ = src
+}
+
+// returns after opening new dir, we must skip frame because memory for old
+// files is invalid
+@(require_results)
+open_entry :: proc(entry: FileEntry) -> bool {
+	current_path := global_app_config.state.path
+
+	path_to_open_temp, err := os.join_path({current_path, entry.name}, context.temp_allocator)
+	if err != nil {
+		log.errorf("failed to join paths: %v", err)
+		os.exit(1)
+	}
+
+	if entry.is_file {
+		// TODO: open task on separate thread
+		path_top_open_c_temp := strings.clone_to_cstring(path_to_open_temp, context.temp_allocator)
+		cmd := strings.join({"open", path_to_open_temp}, " ", context.temp_allocator)
+		cmd_c_temp := strings.clone_to_cstring(cmd, context.temp_allocator)
+
+		log.debug("opening file: %v", cmd_c_temp)
+		libc.system(cmd_c_temp)
+
+		return false
+	} else {
+		log.debugf("opening directory: %v", path_to_open_temp)
+		path_to_open_abs, err := os.get_absolute_path(path_to_open_temp, context.temp_allocator)
+		if err != nil {
+			log.errorf("failed to get abs path: %v", err)
+			os.exit(1)
+		}
+		loaded_files := load_directory(path_to_open_abs)
+		move_files(loaded_files, &global_app_config.state.files)
+
+		delete(global_app_config.state.path)
+		global_app_config.state.path = strings.clone_from(path_to_open_temp)
+
+		global_app_config.state.selected_index = 0
+		global_app_config.state.last_click_time = 0
+		global_app_config.state.last_clicked_row = -1
+
+		return true
+	}
 }

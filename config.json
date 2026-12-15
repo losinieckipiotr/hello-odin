@@ -1,8 +1,8 @@
 {
-	"window_width": 538,
-	"window_height": 543,
-	"window_position_x": 1126,
-	"window_position_y": 217,
+	"window_width": 677,
+	"window_height": 787,
+	"window_position_x": 967,
+	"window_position_y": 125,
 	"is_maximized": false,
 	"window_title": "Hello Raylib",
 	"target_fps": 0,
@@ -10,7 +10,7 @@
 	"font_size": 14,
 	"state": {
 		"show_hidden_files": false,
-		"path": "/Users/piotrlosiniecki/Pictures/piotrek-photos/2025",
+		"path": "/Users/piotrlosiniecki/Pictures/piotrek-photos",
 		"selected_index": 0
 	}
 }

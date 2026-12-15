@@ -5,12 +5,11 @@ import "core:c"
 import "core:c/libc"
 import "core:fmt"
 import "core:log"
+import "core:math"
 import "core:os"
 import "core:strings"
 import time "core:time"
 import rl "vendor:raylib"
-
-LINE_HEIGHT :: 1.5
 
 // UI state
 show_message_box := false
@@ -40,6 +39,9 @@ PALETTE :: ColorPallette {
 	FONT       = COLOR_FONT,
 }
 
+
+scroll_position: f64 = 0
+
 render :: proc() {
 	rl.BeginDrawing()
 	defer rl.EndDrawing()
@@ -47,9 +49,34 @@ render :: proc() {
 	render_fps_in_window_title()
 	render_background()
 
-	files := global_app_config.state.files
+	font_size := global_app_config.font_size
 
-	render_entries(files)
+	get_stripe_height :: proc(font_size: f32) -> i32 {
+		return i32(font_size + (font_size / 2))
+	}
+
+	// scroll_start = (get_stripe_height(auto_cast font_size) * 40) * -1
+
+	when !IMAGE_POC {
+		files := global_app_config.state.files
+		render_entries(files, scroll_position)
+	}
+
+	stripe_height := get_stripe_height(auto_cast font_size)
+	window_height := global_app_config.window_height
+	files_len := len(files)
+	padding := global_app_config.padding
+
+	// note: we must reset accumulator if it is non zero
+	mouse_wheel_move := global_scroll_mouse_wheel_accumulator
+	if mouse_wheel_move != 0 {
+		global_scroll_mouse_wheel_accumulator = 0 // here is reset
+	}
+
+	max_scroll := f64(stripe_height * i32(files_len) - (window_height - 2 * padding)) * -1.0
+	scroll_position = math.max(max_scroll, math.min(scroll_position + mouse_wheel_move, 0))
+	// log.debugf("mouse_wheel_move: %v", mouse_wheel_move)
+
 	render_border()
 
 	return
@@ -81,9 +108,55 @@ render :: proc() {
 
 	render_background :: proc() {
 		rl.ClearBackground(PALETTE.BACKGROUND)
+
+		when !IMAGE_POC {
+			return
+
+		} else {
+			render_test_texture()
+			return
+
+			render_test_texture :: proc() {
+				window_width := global_app_config.window_width
+				window_height := global_app_config.window_height
+				texture_width := global_test_texture.width
+				texture_height := global_test_texture.height
+
+				scale: f32
+				if (window_height < window_width) {
+					scale = f32(window_height) / f32(texture_height)
+				} else {
+					scale = f32(window_width) / f32(texture_width)
+				}
+
+
+				texture_x: f32 = 0
+				texture_y: f32 = 0
+
+				scaled_texture_w := f32(texture_width) * scale
+
+				if f32(window_width) > scaled_texture_w {
+					texture_x = f32(window_width / 2) - f32(scaled_texture_w / 2)
+				}
+
+				scaled_texture_h := f32(texture_height) * scale
+
+				if f32(window_height) > scaled_texture_h {
+					texture_y = f32(window_height / 2) - f32(scaled_texture_h / 2)
+				}
+
+				rl.DrawTextureEx(
+					global_test_texture,
+					{texture_x, texture_y},
+					0,
+					scale,
+					{255, 255, 255, 255},
+				)
+			}
+		}
 	}
 
-	render_entries :: proc(entries: [dynamic]FileEntry) {
+	render_entries :: proc(entries: [dynamic]FileEntry, start_x: f64) {
 		if global_font == nil {
 			return
 		}
@@ -95,19 +168,27 @@ render :: proc() {
 
 		for &record, index in entries {
 			// TODO: not needed as procedure?
-			get_text_y :: proc(padding: i32, index: i32, font_size: f32) -> f32 {
+			get_text_y :: proc(start_x: i32, padding: i32, font_size: f32, index: int) -> f32 {
 				// return f32(2 * padding) + (f32(index) * font_size * LINE_HEIGHT)
 				return f32(
-					(f32(padding) * LINE_HEIGHT) + f32(get_stripe_height(font_size) * index),
+					f32(start_x + padding) + f32(get_stripe_height(font_size) * auto_cast index),
 				)
 				// return f32(f32(index) * font_size) + auto_cast padding
 			}
 
-			text_y := get_text_y(padding, auto_cast index, font_size)
+			text_y := get_text_y(auto_cast start_x, padding, font_size, index)
 
 			// we are outside of screen, stop rendering
 			if text_y >= f32(window_height) {
 				return
+			}
+
+
+			// we are outside of screen from the other side, skip this line
+			y_plus_height: i32 = auto_cast text_y + get_stripe_height(font_size)
+			if y_plus_height < 0 {
+				log.debugf("skipping: %v", index)
+				continue
 			}
 
 			window_width := global_app_config.window_width
@@ -117,7 +198,6 @@ render :: proc() {
 			}
 
 			text_x := f32(2 * padding)
-
 
 			if index == 0 {
 				c_record_info := rl.TextFormat("| %s |", record.name)
@@ -153,9 +233,6 @@ render :: proc() {
 
 		/* procedures *************************************************************/
 
-		get_stripe_height :: proc(font_size: f32) -> i32 {
-			return i32(font_size + (font_size / 2))
-		}
 
 		// we must skip frame if true was returned
 		@(require_results)
@@ -201,58 +278,6 @@ render :: proc() {
 					last_clicked_row^ = hovered_index
 					last_click_time^ = now
 					return false
-				}
-			}
-
-			// returns after opening new dir, we must skip frame because memory for old
-			// files is invalid
-			@(require_results)
-			open_entry :: proc(entry: FileEntry) -> bool {
-				current_path := global_app_config.state.path
-
-				path_to_open_temp, err := os.join_path(
-					{current_path, entry.name},
-					context.temp_allocator,
-				)
-				if err != nil {
-					log.errorf("failed to join paths: %v", err)
-					os.exit(1)
-				}
-
-				if entry.is_file {
-					// TODO: open task on separate thread
-					path_top_open_c_temp := strings.clone_to_cstring(
-						path_to_open_temp,
-						context.temp_allocator,
-					)
-					cmd := strings.join({"open", path_to_open_temp}, " ", context.temp_allocator)
-					cmd_c_temp := strings.clone_to_cstring(cmd, context.temp_allocator)
-
-					log.debug("opening file: %v", cmd_c_temp)
-					libc.system(cmd_c_temp)
-
-					return false
-				} else {
-					log.debugf("opening directory: %v", path_to_open_temp)
-					path_to_open_abs, err := os.get_absolute_path(
-						path_to_open_temp,
-						context.temp_allocator,
-					)
-					if err != nil {
-						log.errorf("failed to get abs path: %v", err)
-						os.exit(1)
-					}
-					loaded_files := load_directory(path_to_open_abs)
-					move_files(loaded_files, &global_app_config.state.files)
-
-					delete(global_app_config.state.path)
-					global_app_config.state.path = strings.clone_from(path_to_open_temp)
-
-					global_app_config.state.selected_index = 0
-					global_app_config.state.last_click_time = 0
-					global_app_config.state.last_clicked_row = -1
-
-					return true
 				}
 			}
 

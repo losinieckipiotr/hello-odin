@@ -6,9 +6,11 @@ import fsw "./vendor/odin-fsw"
 import "core:fmt"
 import "core:log"
 import "core:os"
+import "core:path/filepath"
 import "core:strings"
 import "core:sys/posix"
 import "core:time"
+
 
 FILE_PATH :: #file
 
@@ -234,6 +236,7 @@ main :: proc() {
 		fmt.println("WATCH MODE")
 
 		app_pid: Maybe(posix.pid_t)
+
 		for {
 			fmt.println("building application in watch mode...")
 			build_status := build_application(build_dir)
@@ -303,14 +306,31 @@ main :: proc() {
 		}
 
 		watch_source_files_or_app_exit :: proc(app_pid: Maybe(posix.pid_t)) -> WatchModeEvent {
-			path, err := os.get_absolute_path(SOURCE_FILES_DIR_NAME, context.allocator)
-			assert(err != nil)
-			defer {
-				delete(path)
+			working_dir, working_dir_err := os.get_working_directory(context.allocator)
+			defer delete(working_dir)
+			if working_dir_err != nil {
+				log.error("failed to get working directory")
+				os.exit(1)
 			}
-			fmt.println("watching source files at:", path)
 
-			watcher := watch_src_files(path)
+			src_files_path, join_err := filepath.join(
+				{working_dir, SOURCE_FILES_DIR_NAME},
+				context.allocator,
+			)
+			defer delete(src_files_path)
+			if join_err != nil {
+				log.errorf("failed to join working directory and source file names")
+			}
+
+			// path, err := os.get_absolute_path(SOURCE_FILES_DIR_NAME, context.allocator)
+			// if err != nil {
+			// 	log.errorf("failed to get absolute path for %v")
+			// }
+			// defer delete(path)
+
+			fmt.println("watching source files at:", src_files_path)
+
+			watcher := watch_src_files(src_files_path)
 			defer fsw.destroy(watcher)
 
 			watch_src_files :: proc(path: string) -> fsw.Watcher_Recursive {
