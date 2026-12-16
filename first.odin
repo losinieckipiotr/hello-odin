@@ -306,6 +306,7 @@ main :: proc() {
 		watch_source_files_or_app_exit :: proc(app_pid: Maybe(posix.pid_t)) -> WatchModeEvent {
 			working_dir, working_dir_err := os.get_working_directory(context.allocator)
 			defer delete(working_dir)
+
 			if working_dir_err != nil {
 				log.error("failed to get working directory")
 				os.exit(1)
@@ -316,15 +317,10 @@ main :: proc() {
 				context.allocator,
 			)
 			defer delete(src_files_path)
+
 			if join_err != nil {
 				log.errorf("failed to join working directory and source file names")
 			}
-
-			// path, err := os.get_absolute_path(SOURCE_FILES_DIR_NAME, context.allocator)
-			// if err != nil {
-			// 	log.errorf("failed to get absolute path for %v")
-			// }
-			// defer delete(path)
 
 			fmt.println("watching source files at:", src_files_path)
 
@@ -380,8 +376,10 @@ main :: proc() {
 	}
 
 	build_application :: proc(build_dir: string) -> i32 {
-		out_arg := strings.concatenate({"-out:", BUILD_DIR_NAME, APP_BIN_NAME})
-		status, _ := run_cmd({"odin", "build", "./src", "-debug", "-out:build/hello"})
+		out_arg := strings.concatenate({"-out:", BUILD_DIR_NAME, "/", APP_BIN_NAME})
+		src_arg := strings.concatenate({"./", SOURCE_FILES_DIR_NAME})
+		// TODO: doc all options and flags
+		status, _ := run_cmd({"odin", "build", src_arg, "-debug", out_arg})
 		if status == nil {
 			log.error("run_cmd should always return status when waiting")
 			os.exit(1)

@@ -3,10 +3,14 @@ package hello
 import "core:log"
 import rl "vendor:raylib"
 
+// TODO: move to config
+DARK_STRIPE_OPACITY :: 0.9
+
 render_files :: proc(
 	font: rl.Font,
 	font_size: f32,
 	files: [dynamic]FileEntry,
+	panelId: PanelId,
 	panel_rect: PanelRect,
 	padding_x: i32,
 	padding_y: i32,
@@ -14,9 +18,11 @@ render_files :: proc(
 	stripe_height := i32(font_size + (font_size / 2)) + padding_y
 	entries_len := len(files)
 	content_height := f64(stripe_height) * f64(entries_len)
-	scroll_position := render_panel_start(panel_rect, content_height)
-	defer render_panel_end(panel_rect, content_height)
 
+	panel := render_panel_start(panelId, panel_rect, content_height)
+	defer render_panel_end(panel)
+
+	scroll_position := panel_get_scroll_position(panel)
 	panel_y_plus_scroll := i32(scroll_position) + panel_rect.panel_y
 	text_x := f32(panel_rect.panel_x + padding_x)
 	stripe_x := text_x - f32(padding_x)
@@ -36,7 +42,7 @@ render_files :: proc(
 			break
 		}
 
-		is_mouse_enabled := !is_mouse_over_scroll_bar(panel_rect)
+		is_mouse_enabled := !is_mouse_over_scroll_bar(panel)
 		skip_frame := render_stripe(
 			file,
 			auto_cast index,
@@ -118,7 +124,7 @@ render_stripe :: proc(
 		color = PALETTE.ACCENT
 		// darker stripe
 	} else if index % 2 == 0 {
-		color = rl.ColorAlpha(PALETTE.PRIMARY, 0.9)
+		color = rl.ColorAlpha(PALETTE.PRIMARY, DARK_STRIPE_OPACITY)
 		// default stripe
 	} else {
 		color = PALETTE.PRIMARY

@@ -88,11 +88,21 @@ render :: proc() {
 		font_size := global_app_config.font_size
 
 		if font != nil {
-			render_files(font.?, auto_cast font_size, files, panel_rect_left, padding_x, padding_y)
 			render_files(
 				font.?,
 				auto_cast font_size,
 				files,
+				PANEL_LEFT_ID,
+				panel_rect_left,
+				padding_x,
+				padding_y,
+			)
+
+			render_files(
+				font.?,
+				auto_cast font_size,
+				files,
+				PANEL_RIGHT_ID,
 				panel_rect_right,
 				padding_x,
 				padding_y,
@@ -104,7 +114,8 @@ render :: proc() {
 			divider.panel_y,
 			divider.panel_width,
 			divider.panel_height,
-			PALETTE.TERTIARY,
+			// TODO: what color this should be?
+			rl.ColorAlpha(PALETTE.SECONDARY, 0.7),
 		)
 	}
 
