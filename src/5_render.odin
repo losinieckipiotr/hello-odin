@@ -62,8 +62,22 @@ render :: proc() {
 		padding_x := padding
 		padding_y := padding / 2
 
-		// TODO: implement border
-		render_entries(files, panel_x, panel_y, panel_width, panel_height, padding, padding_y)
+		font := global_font
+		font_size := global_app_config.font_size
+		if font != nil {
+			render_entries(
+				font.?,
+				auto_cast font_size,
+				files,
+				panel_x,
+				panel_y,
+				panel_width,
+				panel_height,
+				padding,
+				padding_y,
+			)
+		}
+
 	}
 
 

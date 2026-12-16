@@ -1,12 +1,8 @@
 package hello
 
 import "base:runtime"
-import "core:fmt"
 import "core:log"
 import "core:math"
-import "core:os"
-import "core:strings"
-import time "core:time"
 import rl "vendor:raylib"
 
 // TODO: move to config file
@@ -20,16 +16,9 @@ scroll_position: f64 = 0
 @(private)
 is_dragging_scroll := false
 
-
-get_scroll_position :: proc() -> f64 {
-	return scroll_position
-}
-
-set_scroll_positon :: proc(new_scroll_position: f64) {
-	scroll_position = new_scroll_position
-}
-
 render_entries :: proc(
+	font: rl.Font,
+	font_size: f32,
 	entries: [dynamic]FileEntry,
 	panel_x: i32,
 	panel_y: i32,
@@ -38,31 +27,18 @@ render_entries :: proc(
 	padding_x: i32,
 	padding_y: i32,
 ) {
-	// TODO: move down
-	get_stripe_height :: proc(font_size: f32, padding_y: i32) -> i32 {
-		return i32(font_size + (font_size / 2)) + padding_y
-	}
-
-	// TODO: GLOBAL
-	if global_font == nil {
-		return
-	}
-	font := global_font.?
-	font_size := f32(global_app_config.font_size)
-
 	stripe_height := get_stripe_height(font_size, padding_y)
 	entries_len := len(entries)
 
 	handle_scroll_events(stripe_height, entries_len, panel_height)
 	scroll_position := get_scroll_position()
 
-	// TODO: do not use global padding
 	panel_y_plus_scroll := i32(scroll_position) + panel_y
+	text_x := f32(panel_x + padding_x)
+	stripe_x := text_x - f32(padding_x)
 
+	/* rendering file entries in a loop *****************************************/
 	for &record, index in entries {
-		text_x := f32(panel_x + padding_x)
-
-		stripe_x := text_x - f32(padding_x)
 		stripe_y := f32(panel_y_plus_scroll) + f32(stripe_height) * f32(index)
 		text_y := stripe_y + (f32(stripe_height) - font_size) / 2.0
 
@@ -79,6 +55,9 @@ render_entries :: proc(
 		// TODO: looks like scissor mode is very heavy, try to optimize later
 		// Clip both the row and its text to the panel bounds.
 		rl.BeginScissorMode(panel_x, panel_y, panel_width, panel_height)
+		defer {
+			rl.EndScissorMode()
+		}
 
 		skip_frame := render_stripe(
 			record,
@@ -92,35 +71,16 @@ render_entries :: proc(
 			stripe_height,
 		)
 		if skip_frame {
-			rl.EndScissorMode()
 			break
 		}
 
 		if index == 0 {
-			c_record_info := rl.TextFormat("| %s |", record.name)
-			rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALETTE.FONT)
-			rl.EndScissorMode()
-			continue
+			render_first_entry(record, font, font_size, text_x, text_y)
+		} else {
+			render_entry(record, font, font_size, text_x, text_y)
 		}
-
-		size := format_size(record.size, context.temp_allocator)
-		dd_mm_yyyy, hms := format_time(record.modified, context.temp_allocator)
-
-		if !record.is_file {
-			size = "--"
-		}
-
-		c_record_info := rl.TextFormat(
-			"| %s | %s | %s at %s |",
-			record.name,
-			size,
-			dd_mm_yyyy,
-			hms,
-		)
-
-		rl.DrawTextEx(font, c_record_info, {text_x, text_y}, f32(font_size), 0, PALETTE.FONT)
-		rl.EndScissorMode()
 	}
+	/****************************************************************************/
 
 	render_scroll_bar(
 		panel_x,
@@ -131,7 +91,21 @@ render_entries :: proc(
 		scroll_position,
 	)
 
-	/* procedures *************************************************************/
+	return
+
+	/* procedures ***************************************************************/
+
+	get_scroll_position :: proc() -> f64 {
+		return scroll_position
+	}
+
+	set_scroll_positon :: proc(new_scroll_position: f64) {
+		scroll_position = new_scroll_position
+	}
+
+	get_stripe_height :: proc(font_size: f32, padding_y: i32) -> i32 {
+		return i32(font_size + (font_size / 2)) + padding_y
+	}
 
 	handle_scroll_events :: proc(stripe_height: i32, entries_len: int, panel_height: i32) {
 		max_scroll := f64(stripe_height * i32(entries_len) - panel_height) * -1.0
@@ -336,54 +310,5 @@ render_entries :: proc(
 				return false
 			}
 		}
-	}
-
-	// returned values should be deleted by caller
-	format_time :: proc(
-		t: time.Time,
-		allocator := context.allocator,
-	) -> (
-		dd_mm_yyyy, hms: string,
-	) {
-		buf1: [time.MIN_YYYY_DATE_LEN]u8
-		dd_mm_yyyy = time.to_string_dd_mm_yyyy(t, buf1[:])
-		dd_mm_yyyy = strings.clone(dd_mm_yyyy, allocator)
-
-		buf2: [time.MIN_HMS_LEN]u8
-		hms = time.to_string_hms(t, buf2[:])
-		hms = strings.clone(hms, allocator)
-
-		return dd_mm_yyyy, hms
-	}
-
-	// returned string should be freed by caller
-	format_size :: proc(size: i64, allocator := context.allocator) -> string {
-		// note: use base 10 for file sizes
-		kilo :: 1000
-		mega :: kilo * 1000
-		giga :: mega * 1000
-		tera :: giga * 1000
-
-		if size < kilo {
-			return fmt.aprintf("%v B", size, allocator = allocator)
-		}
-
-		if size < mega {
-			s_kilo := f32(size) / f32(kilo)
-			return fmt.aprintf("%.f KB", s_kilo, allocator = allocator)
-		}
-
-		if size < giga {
-			s_mega := f32(size) / f32(mega)
-			return fmt.aprintf("%.1f MB", s_mega, allocator = allocator)
-		}
-
-		if size < tera {
-			s_giga := f32(size) / f32(giga)
-			return fmt.aprintf("%.2f GB", s_giga, allocator = allocator)
-		}
-
-		log.error(size, "is above Tera byte?")
-		os.exit(1)
 	}
 }
