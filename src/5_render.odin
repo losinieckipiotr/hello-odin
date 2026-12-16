@@ -30,6 +30,9 @@ COLOR_BACKGROUND :: rl.Color{0x0C, 0x09, 0x10, 0xFF}
 COLOR_ACCENT :: rl.Color{0xCC, 0x55, 0x00, 0xFF}
 COLOR_FONT :: rl.Color{0xFF, 0xFF, 0xFF, 0xFF}
 
+SCROLL_TRACK_OPACITY :: 0.3
+MIN_THUMB_HEIGHT :: 20.0
+
 PALETTE :: ColorPallette {
 	PRIMARY    = COLOR_PRIMARY,
 	SECONDARY  = COLOR_SECONDARY,
@@ -39,8 +42,21 @@ PALETTE :: ColorPallette {
 	FONT       = COLOR_FONT,
 }
 
+SCROLL_BAR_WIDTH :: 16
 
-scroll_position: f64 = 0
+// TODO: refactor scrolling state somewhere
+
+_scroll_position: f64 = 0
+
+get_scroll_position :: proc() -> f64 {
+	return _scroll_position
+}
+
+set_scroll_positon :: proc(scroll_position: f64) {
+	_scroll_position = scroll_position
+}
+
+_is_dragging_scroll := false
 
 render :: proc() {
 	rl.BeginDrawing()
@@ -178,14 +194,13 @@ render :: proc() {
 
 		stripe_height := get_stripe_height(font_size, padding_y)
 		entries_len := len(entries)
-		max_scroll := f64(stripe_height * i32(entries_len) - panel_height) * -1.0
-		min_position := math.min(max_scroll, 0)
-		// TODO: GLOBAL
-		mouse_wheel_move := global_scroll_mouse_wheel_accumulator
-		scroll_position = math.max(min_position, math.min(scroll_position + mouse_wheel_move, 0))
+
+		handle_scroll_events(stripe_height, entries_len, panel_height)
+		scroll_position := get_scroll_position()
 
 		// TODO: do not use global padding
 		panel_y_plus_scroll := i32(scroll_position) + panel_y
+
 		for &record, index in entries {
 			text_x := f32(panel_x + padding_x)
 
@@ -213,8 +228,9 @@ render :: proc() {
 				auto_cast stripe_x,
 				auto_cast stripe_y,
 				panel_width,
-				panel_y,
 				panel_height,
+				panel_x,
+				panel_y,
 				stripe_height,
 			)
 			if skip_frame {
@@ -266,6 +282,54 @@ render :: proc() {
 
 		/* procedures *************************************************************/
 
+		handle_scroll_events :: proc(stripe_height: i32, entries_len: int, panel_height: i32) {
+			max_scroll := f64(stripe_height * i32(entries_len) - panel_height) * -1.0
+			min_position := math.min(max_scroll, 0)
+
+			// handle mouse wheel scroll
+			// TODO: GLOBAL
+			mouse_wheel_move := global_scroll_mouse_wheel_accumulator
+			set_scroll_positon(
+				math.max(min_position, math.min(get_scroll_position() + mouse_wheel_move, 0)),
+			)
+			// handle drag scroll
+			if _is_dragging_scroll {
+				delta := rl.GetMouseDelta()[1]
+				set_scroll_positon(
+					math.max(min_position, math.min(get_scroll_position() + f64(delta) * -1, 0)),
+				)
+			}
+		}
+
+		get_scroll_bar_x :: proc(panel_x, panel_width: i32) -> i32 {
+			return panel_x + panel_width - SCROLL_BAR_WIDTH
+		}
+
+		get_scroll_bar_track_rect :: proc(
+			panel_x, panel_y, panel_width, panel_height: i32,
+		) -> rl.Rectangle {
+			return rl.Rectangle {
+				auto_cast get_scroll_bar_x(panel_x, panel_width),
+				auto_cast panel_y,
+				auto_cast SCROLL_BAR_WIDTH,
+				auto_cast panel_height,
+			}
+		}
+
+		is_mouse_over_scroll_bar :: proc(
+			panel_x, panel_y, panel_width, panel_height: i32,
+		) -> bool {
+			mouse_position := rl.GetMousePosition()
+			scroll_bar_rect := get_scroll_bar_track_rect(
+				panel_x,
+				panel_y,
+				panel_width,
+				panel_height,
+			)
+
+			return rl.CheckCollisionPointRec(mouse_position, scroll_bar_rect)
+		}
+
 		render_scroll_bar :: proc(
 			panel_x, panel_y, panel_width, panel_height: i32,
 			content_height, scroll_offset: f64,
@@ -279,29 +343,45 @@ render :: proc() {
 			thumb_height := i32(
 				math.min(
 					track_height,
-					math.max(20.0, track_height * track_height / content_height),
+					math.max(MIN_THUMB_HEIGHT, track_height * track_height / content_height),
 				),
 			)
 			progress := math.max(0.0, math.min(1.0, -scroll_offset / scroll_range))
 
-			bar_width: i32 = 16
+			bar_width: i32 = SCROLL_BAR_WIDTH
 			bar_x := panel_x + panel_width - bar_width
 			bar_y := panel_y + i32(progress * f64(panel_height - thumb_height))
 
-			rl.DrawRectangle(
-				bar_x,
-				panel_y,
-				bar_width,
-				i32(track_height),
-				rl.ColorAlpha(PALETTE.SECONDARY, 0.3),
-			)
-			rl.DrawRectangle(
-				bar_x,
-				bar_y,
-				bar_width,
-				thumb_height,
-				rl.ColorAlpha(PALETTE.SECONDARY, 1),
-			)
+			track_rect := get_scroll_bar_track_rect(panel_x, panel_y, panel_width, panel_height)
+
+			thumb_rect := rl.Rectangle {
+				auto_cast bar_x,
+				auto_cast bar_y,
+				auto_cast bar_width,
+				auto_cast thumb_height,
+			}
+
+			if rl.IsMouseButtonDown(.LEFT) {
+				mouse_position := rl.GetMousePosition()
+				over_thumb := rl.CheckCollisionPointRec(mouse_position, thumb_rect)
+
+				if over_thumb {
+					if !_is_dragging_scroll {
+						_is_dragging_scroll = true
+					}
+				} else {
+					if is_mouse_over_scroll_bar(panel_x, panel_y, panel_width, panel_height) {
+						// TODO: implement scrolling after click
+					}
+				}
+			} else {
+				_is_dragging_scroll = false
+			}
+
+			// render track
+			rl.DrawRectangleRec(track_rect, rl.ColorAlpha(PALETTE.SECONDARY, SCROLL_TRACK_OPACITY))
+			// render thumb
+			rl.DrawRectangleRec(thumb_rect, PALETTE.SECONDARY)
 		}
 
 		// we must skip frame if true was returned
@@ -312,8 +392,9 @@ render :: proc() {
 			stripe_x: i32,
 			stripe_y: i32,
 			panel_width: i32,
-			panel_y: i32,
 			panel_height: i32,
+			panel_x: i32,
+			panel_y: i32,
 			stripe_height: i32,
 		) -> bool {
 			// TODO: GLOBAL			
@@ -325,15 +406,53 @@ render :: proc() {
 				f32(stripe_height),
 			}
 
-			mouse_position := rl.GetMousePosition()
+			hover := false
+			if !is_mouse_over_scroll_bar(panel_x, panel_y, panel_width, panel_height) {
+				mouse_position := rl.GetMousePosition()
 
-			hover: bool
-			if mouse_position.y < f32(panel_y) || mouse_position.y >= f32(panel_y + panel_height) {
-				hover = false
-			} else {
+				if mouse_position.y < f32(panel_y) ||
+				   mouse_position.y >= f32(panel_y + panel_height) {
+					hover = false
+				} else {
+					hover = rl.CheckCollisionPointRec(mouse_position, rect)
+				}
 
-				hover = rl.CheckCollisionPointRec(mouse_position, rect)
+				skip_frame := false
+				if hover {
+					if is_double_clicked(index) {
+						skip_frame = open_entry(record)
+					} else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
+						// TODO: GLOBAL
+						global_app_config.state.selected_index = index
+					}
+				}
+
+				if skip_frame {
+					return true
+				}
 			}
+
+			color: rl.Color
+
+			// selected
+			if index == selected_index {
+				color = PALETTE.TERTIARY
+				// hover
+			} else if hover {
+				color = PALETTE.ACCENT
+				// darker stripe
+			} else if index % 2 == 0 {
+				color = rl.ColorAlpha(PALETTE.PRIMARY, 0.9)
+				// default stripe
+			} else {
+				color = PALETTE.PRIMARY
+			}
+
+			// ACTUAL RENDER
+			rl.DrawRectangleRec(rect, color)
+
+			return false
+			/************************************************************************/
 
 			is_double_clicked :: proc(hovered_index: i32) -> bool {
 				if !rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
@@ -358,41 +477,6 @@ render :: proc() {
 					return false
 				}
 			}
-
-			skip_frame := false
-			if hover {
-				if is_double_clicked(index) {
-					skip_frame = open_entry(record)
-				} else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
-					// TODO: GLOBAL
-					global_app_config.state.selected_index = index
-				}
-			}
-
-			if skip_frame {
-				return true
-			}
-
-			color: rl.Color
-
-			// selected
-			if index == selected_index {
-				color = PALETTE.TERTIARY
-				// hover
-			} else if hover {
-				color = PALETTE.ACCENT
-				// darker stripe
-			} else if index % 2 == 0 {
-				color = rl.ColorAlpha(PALETTE.PRIMARY, 0.9)
-				// default stripe
-			} else {
-				color = PALETTE.PRIMARY
-			}
-
-			// ACTUAL RENDER
-			rl.DrawRectangleRec(rect, color)
-
-			return false
 		}
 
 		// returned values should be deleted by caller
