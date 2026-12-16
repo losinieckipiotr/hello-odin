@@ -22,6 +22,16 @@
       "problemMatcher": []
     },
     {
+      "label": "watch",
+      "type": "process",
+      "command": "./first",
+      "args": ["--watch"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "build",
       "type": "process",
       "command": "./first",
