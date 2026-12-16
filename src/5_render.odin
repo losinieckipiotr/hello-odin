@@ -292,12 +292,21 @@ render :: proc() {
 			set_scroll_positon(
 				math.max(min_position, math.min(get_scroll_position() + mouse_wheel_move, 0)),
 			)
-			// handle drag scroll
-			if _is_dragging_scroll {
-				delta := rl.GetMouseDelta()[1]
-				set_scroll_positon(
-					math.max(min_position, math.min(get_scroll_position() + f64(delta) * -1, 0)),
-				)
+
+			if _is_dragging_scroll && rl.IsMouseButtonDown(.LEFT) {
+				content_height := f64(stripe_height) * f64(entries_len)
+				scroll_range := content_height - f64(panel_height)
+
+				if panel_height > 0 && scroll_range > 0 {
+					thumb_height := get_thumb_height(panel_height, content_height)
+					travel := panel_height - thumb_height
+
+					if travel > 0 {
+						delta := f64(rl.GetMouseDelta()[1])
+						new_position := get_scroll_position() - delta * scroll_range / f64(travel)
+						set_scroll_positon(math.max(min_position, math.min(new_position, 0)))
+					}
+				}
 			}
 		}
 
@@ -330,6 +339,17 @@ render :: proc() {
 			return rl.CheckCollisionPointRec(mouse_position, scroll_bar_rect)
 		}
 
+		get_thumb_height :: proc(panel_height: i32, content_height: f64) -> i32 {
+			track_height := f64(panel_height)
+
+			return i32(
+				math.min(
+					track_height,
+					math.max(MIN_THUMB_HEIGHT, track_height * track_height / content_height),
+				),
+			)
+		}
+
 		render_scroll_bar :: proc(
 			panel_x, panel_y, panel_width, panel_height: i32,
 			content_height, scroll_offset: f64,
@@ -340,12 +360,7 @@ render :: proc() {
 
 			track_height := f64(panel_height)
 			scroll_range := content_height - track_height
-			thumb_height := i32(
-				math.min(
-					track_height,
-					math.max(MIN_THUMB_HEIGHT, track_height * track_height / content_height),
-				),
-			)
+			thumb_height := get_thumb_height(panel_height, content_height)
 			progress := math.max(0.0, math.min(1.0, -scroll_offset / scroll_range))
 
 			bar_width: i32 = SCROLL_BAR_WIDTH
@@ -361,20 +376,21 @@ render :: proc() {
 				auto_cast thumb_height,
 			}
 
-			if rl.IsMouseButtonDown(.LEFT) {
+			if rl.IsMouseButtonPressed(.LEFT) {
 				mouse_position := rl.GetMousePosition()
-				over_thumb := rl.CheckCollisionPointRec(mouse_position, thumb_rect)
 
-				if over_thumb {
-					if !_is_dragging_scroll {
-						_is_dragging_scroll = true
-					}
-				} else {
-					if is_mouse_over_scroll_bar(panel_x, panel_y, panel_width, panel_height) {
-						// TODO: implement scrolling after click
+				if rl.CheckCollisionPointRec(mouse_position, thumb_rect) {
+					_is_dragging_scroll = true
+				} else if rl.CheckCollisionPointRec(mouse_position, track_rect) {
+					travel := panel_height - thumb_height
+					if travel > 0 {
+						thumb_top := f64(mouse_position.y) - f64(panel_y) - f64(thumb_height) / 2.0
+						clicked_progress := math.max(0.0, math.min(1.0, thumb_top / f64(travel)))
+						set_scroll_positon(-clicked_progress * scroll_range)
 					}
 				}
-			} else {
+			}
+			if rl.IsMouseButtonReleased(.LEFT) {
 				_is_dragging_scroll = false
 			}
 
