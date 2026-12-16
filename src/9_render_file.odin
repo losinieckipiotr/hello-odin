@@ -8,20 +8,20 @@ import "core:strings"
 import time "core:time"
 import rl "vendor:raylib"
 
-render_first_entry :: proc(entry: FileEntry, font: rl.Font, font_size, x, y: f32) {
-	c_record_info := rl.TextFormat("| %s |", entry.name)
+render_first_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
+	c_record_info := rl.TextFormat("| %s |", file.name)
 	rl.DrawTextEx(font, c_record_info, {x, y}, font_size, 0, PALETTE.FONT)
 }
 
-render_entry :: proc(entry: FileEntry, font: rl.Font, font_size, x, y: f32) {
-	size := format_size(entry.size, context.temp_allocator)
-	dd_mm_yyyy, hms := format_time(entry.modified, context.temp_allocator)
+render_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
+	size := format_size(file.size, context.temp_allocator)
+	dd_mm_yyyy, hms := format_time(file.modified, context.temp_allocator)
 
-	if !entry.is_file {
+	if !file.is_file {
 		size = "--"
 	}
 
-	c_record_info := rl.TextFormat("| %s | %s | %s at %s |", entry.name, size, dd_mm_yyyy, hms)
+	c_record_info := rl.TextFormat("| %s | %s | %s at %s |", file.name, size, dd_mm_yyyy, hms)
 
 	rl.DrawTextEx(font, c_record_info, {x, y}, f32(font_size), 0, PALETTE.FONT)
 }

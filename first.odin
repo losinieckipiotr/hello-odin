@@ -1,5 +1,3 @@
-/** Simple program to automatically build and run the project. */
-
 package first
 
 import fsw "./vendor/odin-fsw"
@@ -74,7 +72,7 @@ main :: proc() {
 			fmt.printfln("Usage: %v [option]", os.args[0])
 			fmt.println()
 			fmt.print(
-				"Simple meta program to automatically build and start the project.",
+				"Simple meta program to automatically build and start the project. Inspired by `nob.h` project in C.",
 				"Running this program without arguments automatically rebuilds this meta program and the project.",
 				"Then runs main application.",
 				"\n",

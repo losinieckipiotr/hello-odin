@@ -55,33 +55,60 @@ render :: proc() {
 		window_width := global_app_config.window_width
 		window_height := global_app_config.window_height
 		padding := global_app_config.padding
-		panel_x: i32 = padding
-		panel_y: i32 = padding
-		panel_width := window_width - 2 * padding
-		panel_height := window_height - 2 * padding
+
+		get_panel_layout :: proc(
+			window_width, window_height, padding: i32,
+		) -> (
+			PanelRect,
+			PanelRect,
+			PanelRect,
+		) {
+			available_width := window_width - 2 * padding
+			panel_width := (available_width - max(padding, 1)) / 2
+			divider_width := available_width - 2 * panel_width
+			panel_height := window_height - 2 * padding
+
+			left := PanelRect{padding, padding, panel_width, panel_height}
+			divider := PanelRect{padding + panel_width, padding, divider_width, panel_height}
+			right := PanelRect{divider.panel_x + divider_width, padding, panel_width, panel_height}
+
+			return left, right, divider
+		}
+
+		panel_rect_left, panel_rect_right, divider := get_panel_layout(
+			window_width,
+			window_height,
+			padding / 2,
+		)
+
 		padding_x := padding
 		padding_y := padding / 2
 
 		font := global_font
 		font_size := global_app_config.font_size
+
 		if font != nil {
-			render_entries(
+			render_files(font.?, auto_cast font_size, files, panel_rect_left, padding_x, padding_y)
+			render_files(
 				font.?,
 				auto_cast font_size,
 				files,
-				panel_x,
-				panel_y,
-				panel_width,
-				panel_height,
-				padding,
+				panel_rect_right,
+				padding_x,
 				padding_y,
 			)
 		}
 
+		rl.DrawRectangle(
+			divider.panel_x,
+			divider.panel_y,
+			divider.panel_width,
+			divider.panel_height,
+			PALETTE.TERTIARY,
+		)
 	}
 
-
-	// render_border()
+	render_border()
 
 	return
 
@@ -167,7 +194,7 @@ render :: proc() {
 		padding := global_app_config.padding
 		window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
 
-		rl.DrawRectangleLinesEx(window_border, f32(padding), PALETTE.FONT)
+		rl.DrawRectangleLinesEx(window_border, f32(padding), PALETTE.TERTIARY)
 	}
 	/* **************************************************************************/
 }
