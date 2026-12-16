@@ -35,6 +35,10 @@ PALETTE :: ColorPallette {
 	FONT       = COLOR_FONT,
 }
 
+COLOR_BORDER_COLOR_ALPHA :: 0.6
+
+border_color := rl.ColorAlpha(PALETTE.PRIMARY, COLOR_BORDER_COLOR_ALPHA)
+
 render :: proc() {
 	rl.BeginDrawing()
 	defer rl.EndDrawing()
@@ -115,8 +119,7 @@ render :: proc() {
 			divider.panel_y,
 			divider.panel_width,
 			divider.panel_height,
-			// TODO: what color this should be?
-			rl.ColorAlpha(PALETTE.SECONDARY, 0.7),
+			border_color,
 		)
 	}
 
@@ -206,7 +209,7 @@ render :: proc() {
 		padding := global_app_config.padding
 		window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
 
-		rl.DrawRectangleLinesEx(window_border, f32(padding), PALETTE.TERTIARY)
+		rl.DrawRectangleLinesEx(window_border, f32(padding), border_color)
 	}
 	/* **************************************************************************/
 }
