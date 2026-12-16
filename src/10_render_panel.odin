@@ -85,27 +85,29 @@ render_panel_start :: proc(
 		// handle mouse wheel scroll
 		// TODO: GLOBAL
 		mouse_wheel_move := global_scroll_mouse_wheel_accumulator
-		mouse_rect := rl.Rectangle {
-			auto_cast panel.rect.panel_x,
-			auto_cast panel.rect.panel_y,
-			auto_cast panel.rect.panel_width,
-			auto_cast panel.rect.panel_height,
-		}
-		// do not handle events if mouse is not above this panel
-		if !rl.CheckCollisionPointRec(mouse_position, mouse_rect) {
-			return
-		}
-
 		max_scroll := (content_height - f64(panel_height)) * -1.0
 		min_position := math.min(max_scroll, 0)
 
-		set_scroll_positon(
-			panel,
-			math.max(
-				min_position,
-				math.min(panel_get_scroll_position(panel) + mouse_wheel_move, 0),
-			),
-		)
+		if mouse_wheel_move != 0 {
+			mouse_rect := rl.Rectangle {
+				auto_cast panel.rect.panel_x,
+				auto_cast panel.rect.panel_y,
+				auto_cast panel.rect.panel_width,
+				auto_cast panel.rect.panel_height,
+			}
+			// do not handle events if mouse is not above this panel
+			if !rl.CheckCollisionPointRec(mouse_position, mouse_rect) {
+				return
+			}
+
+			set_scroll_positon(
+				panel,
+				math.max(
+					min_position,
+					math.min(panel_get_scroll_position(panel) + mouse_wheel_move, 0),
+				),
+			)
+		}
 
 		if panel.is_dragging_scroll && rl.IsMouseButtonDown(.LEFT) {
 			scroll_range := content_height - f64(panel_height)
