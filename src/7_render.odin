@@ -64,7 +64,7 @@ render :: proc() {
 			PanelRect,
 		) {
 			available_width := window_width - 2 * padding
-			panel_width := (available_width - max(padding, 1)) / 2
+			panel_width := (available_width - max(padding / 2, 1)) / 2
 			divider_width := available_width - 2 * panel_width
 			panel_height := window_height - 2 * padding
 
@@ -75,10 +75,11 @@ render :: proc() {
 			return left, right, divider
 		}
 
+
 		panel_rect_left, panel_rect_right, divider := get_panel_layout(
 			window_width,
 			window_height,
-			padding / 2,
+			padding,
 		)
 
 		padding_x := padding
