@@ -7,6 +7,7 @@
     {
       "name": "hello",
       "type": "lldb",
+      "preLaunchTask": "build",
       "request": "launch",
       "program": "${workspaceRoot}/build/hello",
       "args": [],
@@ -15,6 +16,7 @@
     {
       "name": "first",
       "type": "lldb",
+      "preLaunchTask": "bootstrap",
       "request": "launch",
       "program": "${workspaceRoot}/first",
       "args": [],

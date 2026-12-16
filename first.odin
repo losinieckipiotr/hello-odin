@@ -12,20 +12,24 @@ import "core:time"
 
 FILE_PATH :: #file
 
-LOG_LEVEL :: log.Level.Warning
+LOG_LEVEL :: log.Level.Debug
 
 BUILD_DIR_NAME :: "build"
 SOURCE_FILES_DIR_NAME :: "src"
 APP_BIN_NAME :: "hello"
 
-CLEAN_BUILD_DIR :: false
+CLEAN_BUILD_DIR :: true
 
-GlobalState :: struct {
+CliOptions :: struct {
+	help:  bool,
 	watch: bool,
+	build: bool,
 }
 
-global_state: GlobalState = {
+cli_options: CliOptions = {
+	help  = false,
 	watch = false,
+	build = false,
 }
 
 main :: proc() {
@@ -45,7 +49,7 @@ main :: proc() {
 
 	prepare_build_dir(build_dir, CLEAN_BUILD_DIR)
 
-	if global_state.watch {
+	if cli_options.watch {
 		watch_mode(build_dir)
 		return
 	}
@@ -54,36 +58,49 @@ main :: proc() {
 
 	if status != 0 {
 		log.debug("build failed")
-	} else {
+	}
+
+	if !cli_options.build {
 		status_maybe, _ := run_application(false)
 		assert(
 			status_maybe != nil,
 			"we should always get child exit status when not in watch mode",
 		)
-		log.info("App exited with status:", status)
+		log.info("App exited with status:", status_maybe.?)
+	} else {
+		log.debug("build mode enabled, not running application")
 	}
 
-	return
+	defer os.exit(auto_cast status)
 	/****************************************************************************/
 
 	cli :: proc() {
 		// TODO: there is standard odni lib for this
 		print_help_msg :: proc() {
-			fmt.printfln("Usage: %v [option]", os.args[0])
+			fmt.printf("Usage: %v [option]\n", os.args[0])
 			fmt.println()
-			fmt.print(
+			fmt.println(
 				"Simple meta program to automatically build and start the project. Inspired by `nob.h` project in C.",
-				"Running this program without arguments automatically rebuilds this meta program and the project.",
-				"Then runs main application.",
-				"\n",
+			)
+			fmt.println()
+			fmt.println(
+				"Running this program without arguments automatically rebuilds this meta program and the project. Then runs main application.",
 			)
 			fmt.println()
 			fmt.println("Options:")
-			fmt.println("    -h, help, -help, --help     Prints this message and exits.")
-			fmt.println("    -w, watch, -watch, --watch.     Enables watch mode for development.")
-			// TODO: docs - run is default
+			fmt.println(
+				"    -h, help,  -help,  --help",
+				"     Prints this message and exits. Default: false",
+			)
+			fmt.println(
+				"    -w, watch, -watch, --watch",
+				"    Enables watch mode for development. Default: false",
+			)
+			fmt.println(
+				"    -b, build  -build  --build",
+				"    Only build applications without running. Default: false",
+			)
 			// TODO: clean
-			// TODO: build (no run)
 			// TODO: release
 		}
 
@@ -104,7 +121,13 @@ main :: proc() {
 
 		if option == "-w" || option == "watch" || option == "-watch" || option == "--watch" {
 			log.debug("watch mode enabled")
-			global_state.watch = true
+			cli_options.watch = true
+			return
+		}
+
+		if option == "-b" || option == "build" || option == "-build" || option == "--build" {
+			log.debug("build mode enabled")
+			cli_options.build = true
 			return
 		}
 
