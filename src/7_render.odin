@@ -2,42 +2,75 @@ package hello
 
 import "base:runtime"
 import "core:c"
+import "core:log"
+import "core:os"
+import "core:strconv"
 import "core:strings"
 import rl "vendor:raylib"
 
-// UI state
-show_message_box := false
-
-ColorPallette :: struct {
-	PRIMARY:    rl.Color,
-	SECONDARY:  rl.Color,
-	TERTIARY:   rl.Color,
-	BACKGROUND: rl.Color,
-	ACCENT:     rl.Color,
-	FONT:       rl.Color,
-}
-
-// TODO: move to config file
-COLOR_PRIMARY :: rl.Color{0x1A, 0x30, 0x37, 0xFF}
-COLOR_SECONDARY :: rl.Color{0x42, 0x57, 0x61, 0xFF}
-COLOR_TERTIARY :: rl.Color{0x45, 0x21, 0x44, 0xFF}
-COLOR_BACKGROUND :: rl.Color{0x0C, 0x09, 0x10, 0xFF}
-COLOR_ACCENT :: rl.Color{0xCC, 0x55, 0x00, 0xFF}
-COLOR_FONT :: rl.Color{0xFF, 0xFF, 0xFF, 0xFF}
-
-// TODO: getter?
-PALETTE :: ColorPallette {
-	PRIMARY    = COLOR_PRIMARY,
-	SECONDARY  = COLOR_SECONDARY,
-	TERTIARY   = COLOR_TERTIARY,
-	BACKGROUND = COLOR_BACKGROUND,
-	ACCENT     = COLOR_ACCENT,
-	FONT       = COLOR_FONT,
-}
-
 COLOR_BORDER_COLOR_ALPHA :: 0.6
 
-border_color := rl.ColorAlpha(PALETTE.PRIMARY, COLOR_BORDER_COLOR_ALPHA)
+ColorPallette :: struct {
+	primary:      rl.Color,
+	secondary:    rl.Color,
+	tertiary:     rl.Color,
+	background:   rl.Color,
+	accent:       rl.Color,
+	font:         rl.Color,
+	border_color: rl.Color,
+}
+
+global_pallete := ColorPallette{}
+
+get_color_form_string :: proc(color_str: string) -> rl.Color {
+	// TODO: do not break just return black?
+
+	if len(color_str) < 7 {
+		log.error(color_str, "is not a valid color string")
+		os.exit(1)
+	}
+
+	hash := color_str[0]
+
+	if hash != '#' {
+		log.error(color_str, "is not a valid color string")
+		os.exit(1)
+	}
+
+	first_hex := color_str[1:3]
+	red, red_ok := strconv.parse_uint(first_hex, 16)
+	if !red_ok {
+		log.error(color_str, "is not a valid color string")
+		os.exit(1)
+	}
+
+	second_hex := color_str[3:5]
+	green, green_ok := strconv.parse_uint(second_hex, 16)
+	if !green_ok {
+		log.error(color_str, "is not a valid color string")
+		os.exit(1)
+	}
+
+	third_hex := color_str[5:7]
+	blue, blue_ok := strconv.parse_uint(third_hex, 16)
+	if !blue_ok {
+		log.error(color_str, "is not a valid color string")
+		os.exit(1)
+	}
+
+	return rl.Color{auto_cast red, auto_cast green, auto_cast blue, 0xFF}
+}
+
+init_palette :: proc() {
+	global_pallete.primary = get_color_form_string(global_app_config.color_primary)
+	global_pallete.secondary = get_color_form_string(global_app_config.color_secondary)
+	global_pallete.tertiary = get_color_form_string(global_app_config.color_tertiary)
+	global_pallete.background = get_color_form_string(global_app_config.color_background)
+	global_pallete.accent = get_color_form_string(global_app_config.color_accent)
+	global_pallete.font = get_color_form_string(global_app_config.color_font)
+	global_pallete.border_color = rl.ColorAlpha(global_pallete.primary, COLOR_BORDER_COLOR_ALPHA)
+}
+
 
 render :: proc() {
 	rl.BeginDrawing()
@@ -119,7 +152,7 @@ render :: proc() {
 			divider.panel_y,
 			divider.panel_width,
 			divider.panel_height,
-			border_color,
+			global_pallete.border_color,
 		)
 	}
 
@@ -153,7 +186,7 @@ render :: proc() {
 	}
 
 	render_background :: proc() {
-		rl.ClearBackground(PALETTE.BACKGROUND)
+		rl.ClearBackground(global_pallete.background)
 
 		when !IMAGE_POC {
 			return
@@ -209,7 +242,7 @@ render :: proc() {
 		padding := global_app_config.padding
 		window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
 
-		rl.DrawRectangleLinesEx(window_border, f32(padding), border_color)
+		rl.DrawRectangleLinesEx(window_border, f32(padding), global_pallete.border_color)
 	}
 	/* **************************************************************************/
 }

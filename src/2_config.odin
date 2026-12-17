@@ -15,7 +15,14 @@ DEFAULT_WINDOW_TITLE :: "Hello Raylib"
 DEFAULT_TARGET_FPS :: 0
 DEFAULT_PADDING :: 0
 DEFAULT_FONT_SIZE :: 14
-DEFAULT_APP_PATH :: "/Users/piotrlosiniecki"
+DEFAULT_COLOR_PRIMARY :: "#1A3037"
+DEFAULT_COLOR_SECONDARY :: "#425761"
+DEFAULT_COLOR_TERTIARY :: "#452144"
+DEFAULT_COLOR_BACKGROUND :: "#0C0910"
+DEFAULT_COLOR_ACCENT :: "#CC5500"
+DEFAULT_COLOR_FONT :: "#FFFFFF"
+
+DEFAULT_STATE_PATH :: "/Users/piotrlosiniecki"
 
 CONFIG_FILE_NAME :: "config.json"
 
@@ -30,6 +37,12 @@ App_Config :: struct {
 	target_fps:        i32,
 	padding:           i32,
 	font_size:         i32,
+	color_primary:     string,
+	color_secondary:   string,
+	color_tertiary:    string,
+	color_background:  string,
+	color_accent:      string,
+	color_font:        string,
 	state:             AppState,
 }
 
@@ -130,8 +143,17 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 	// TODO: we should load / re-load font texture
 	g.font_size = def_int(cfg.font_size, DEFAULT_FONT_SIZE)
 
+	g.color_primary = def_str(cfg.color_primary, DEFAULT_COLOR_PRIMARY)
+	g.color_secondary = def_str(cfg.color_secondary, DEFAULT_COLOR_SECONDARY)
+	g.color_tertiary = def_str(cfg.color_tertiary, DEFAULT_COLOR_TERTIARY)
+	g.color_background = def_str(cfg.color_background, DEFAULT_COLOR_BACKGROUND)
+	g.color_accent = def_str(cfg.color_accent, DEFAULT_COLOR_ACCENT)
+	g.color_font = def_str(cfg.color_font, DEFAULT_COLOR_FONT)
+
+	init_palette()
+
 	g.state.show_hidden_files = def_bool(cfg.state.show_hidden_files, false)
-	g.state.path = def_str(cfg.state.path, DEFAULT_APP_PATH)
+	g.state.path = def_str(cfg.state.path, DEFAULT_STATE_PATH)
 	g.state.files = cfg.state.files
 	g.state.selected_index = def_int(cfg.state.selected_index, 0)
 
@@ -149,6 +171,14 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 
 app_config_destroy :: proc() {
 	delete(global_app_config.window_title)
+
+	delete(global_app_config.color_primary)
+	delete(global_app_config.color_secondary)
+	delete(global_app_config.color_tertiary)
+	delete(global_app_config.color_background)
+	delete(global_app_config.color_accent)
+	delete(global_app_config.color_font)
+
 	delete(global_app_config.state.path)
 	delete_files(&global_app_config.state.files)
 }

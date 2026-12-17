@@ -12,7 +12,7 @@ import "core:time"
 
 FILE_PATH :: #file
 
-LOG_LEVEL :: log.Level.Debug
+LOG_LEVEL :: log.Level.Warning
 
 BUILD_DIR_NAME :: "build"
 SOURCE_FILES_DIR_NAME :: "src"
@@ -75,7 +75,7 @@ main :: proc() {
 	/****************************************************************************/
 
 	cli :: proc() {
-		// TODO: there is standard odni lib for this
+		// TODO: there is standard odin lib for this
 		print_help_msg :: proc() {
 			fmt.printf("Usage: %v [option]\n", os.args[0])
 			fmt.println()
@@ -210,12 +210,12 @@ main :: proc() {
 		os.exit(0)
 	}
 
-	// rember to delete resolved_path
+	// remember to delete resolved_path
 	resolve_build_dir :: proc() -> string {
 		cwd, cwd_err := os.get_working_directory(context.allocator)
 		defer delete(cwd)
 		if cwd_err != nil {
-			log.error("faild to get working directory")
+			log.error("failed to get working directory")
 			os.exit(1)
 		}
 
@@ -232,7 +232,7 @@ main :: proc() {
 		if !os.is_dir(build_dir) {
 			create_build_dir(build_dir)
 		} else if clean {
-			fmt.printfln("removing build directory: %v", build_dir)
+			log.info("removing build directory: %v", build_dir)
 			err := os.remove_all(build_dir)
 			if err != nil {
 				log.error("Failed to clean build directory")
@@ -243,7 +243,7 @@ main :: proc() {
 		}
 
 		create_build_dir :: proc(build_dir: string) {
-			fmt.printfln("creating build directory: %v", build_dir)
+			log.info("creating build directory: %v", build_dir)
 			err := os.make_directory(build_dir)
 
 			if (err != nil) {
@@ -275,7 +275,7 @@ main :: proc() {
 
 					app_pid = pid
 				} else {
-					log.debug("kill current child procces and restart")
+					log.debug("kill current child process and restart")
 					if posix.kill(app_pid.?, .SIGTERM) == .FAIL {
 						log.error("Failed to signal child")
 						os.exit(1)
@@ -283,8 +283,8 @@ main :: proc() {
 
 					log.debug("wait for child process to exit")
 					app_status: i32
-					wpid := posix.waitpid(app_pid.?, &app_status, {.UNTRACED, .CONTINUED})
-					if wpid == -1 {
+					wait_pid := posix.waitpid(app_pid.?, &app_status, {.UNTRACED, .CONTINUED})
+					if wait_pid == -1 {
 						log.error("waitpid failure")
 						os.exit(1)
 					}
@@ -451,15 +451,15 @@ run_cmd :: proc(command: []string, do_not_wait: bool = false) -> (Maybe(i32), po
 
 		args := raw_data((cmd_dynamic_array[:]))
 		status := posix.execvp(binary, args)
-		// unreachable - exec function returns only if error occured
+		// unreachable - exec function returns only if error occurred
 		log.error("child process - error:", status)
 		os.exit(auto_cast status)
 	} else if wait_for_child_process {
 		// parent process
 		for {
 			status: i32
-			wpid := posix.waitpid(child_pid, &status, {.UNTRACED, .CONTINUED})
-			if wpid == -1 {
+			wait_pid := posix.waitpid(child_pid, &status, {.UNTRACED, .CONTINUED})
+			if wait_pid == -1 {
 				log.error("waitpid failure")
 				os.exit(1)
 			}

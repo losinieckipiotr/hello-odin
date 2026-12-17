@@ -118,16 +118,16 @@ render_stripe :: proc(
 
 	// selected
 	if index == selected_index {
-		color = PALETTE.ACCENT
+		color = global_pallete.accent
 		// hover
 	} else if hover {
-		color = PALETTE.TERTIARY
+		color = global_pallete.tertiary
 		// darker stripe
 	} else if index % 2 == 0 {
-		color = rl.ColorAlpha(PALETTE.PRIMARY, DARK_STRIPE_OPACITY)
+		color = rl.ColorAlpha(global_pallete.primary, DARK_STRIPE_OPACITY)
 		// default stripe
 	} else {
-		color = PALETTE.PRIMARY
+		color = global_pallete.primary
 	}
 
 	// ACTUAL RENDER

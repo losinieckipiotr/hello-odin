@@ -182,9 +182,12 @@ render_panel_end :: proc(panel: ^PanelData) {
 		}
 
 		// render track
-		rl.DrawRectangleRec(track_rect, rl.ColorAlpha(PALETTE.SECONDARY, SCROLL_TRACK_OPACITY))
+		rl.DrawRectangleRec(
+			track_rect,
+			rl.ColorAlpha(global_pallete.secondary, SCROLL_TRACK_OPACITY),
+		)
 		// render thumb
-		rl.DrawRectangleRec(thumb_rect, PALETTE.SECONDARY)
+		rl.DrawRectangleRec(thumb_rect, global_pallete.secondary)
 	}
 }
 
