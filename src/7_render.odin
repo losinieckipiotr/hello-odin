@@ -87,7 +87,8 @@ render :: proc() {
 	render_background()
 
 	when !IMAGE_POC {
-		files := global_app_config.state.files
+		left_dir := &global_app_config.state.dirs[0]
+		right_dir := &global_app_config.state.dirs[1]
 
 		window_width := global_app_config.window_width
 		window_height := global_app_config.window_height
@@ -129,8 +130,8 @@ render :: proc() {
 			render_files(
 				font.?,
 				auto_cast font_size,
-				files,
 				PANEL_LEFT_ID,
+				left_dir,
 				panel_rect_left,
 				padding_x,
 				padding_y,
@@ -139,8 +140,8 @@ render :: proc() {
 			render_files(
 				font.?,
 				auto_cast font_size,
-				files,
 				PANEL_RIGHT_ID,
+				right_dir,
 				panel_rect_right,
 				padding_x,
 				padding_y,
@@ -207,7 +208,6 @@ render :: proc() {
 				} else {
 					scale = f32(window_width) / f32(texture_width)
 				}
-
 
 				texture_x: f32 = 0
 				texture_y: f32 = 0

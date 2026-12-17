@@ -9,12 +9,13 @@ DARK_STRIPE_OPACITY :: 0.9
 render_files :: proc(
 	font: rl.Font,
 	font_size: f32,
-	files: [dynamic]FileEntry,
 	panelId: PanelId,
+	dir_entry: ^DirectoryEntry,
 	panel_rect: PanelRect,
 	padding_x: i32,
 	padding_y: i32,
 ) {
+	files := &dir_entry.files
 	stripe_height := i32(font_size + (font_size / 2)) + padding_y
 	entries_len := len(files)
 	content_height := f64(stripe_height) * f64(entries_len)
@@ -45,6 +46,7 @@ render_files :: proc(
 		is_mouse_enabled := !is_mouse_over_scroll_bar(panel)
 		skip_frame := render_stripe(
 			panel,
+			dir_entry,
 			&file,
 			auto_cast index,
 			auto_cast stripe_x,
@@ -72,13 +74,11 @@ render_files :: proc(
 @(require_results)
 render_stripe :: proc(
 	panel: ^PanelData,
+	dir_entry: ^DirectoryEntry,
 	file: ^FileEntry,
 	index, stripe_x, stripe_y, stripe_height: i32,
 	is_mouse_enabled: bool,
 ) -> bool {
-	// TODO: GLOBAL
-	selected_index := global_app_config.state.selected_index
-
 	panel_rect := panel.rect
 
 	rect: rl.Rectangle = {
@@ -101,11 +101,10 @@ render_stripe :: proc(
 
 		skip_frame := false
 		if hover {
-			if is_double_clicked(index) {
-				skip_frame = open_entry(file^)
+			if is_double_clicked(index, dir_entry) {
+				skip_frame = open_entry(file^, dir_entry)
 			} else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
-				// TODO: GLOBAL
-				global_app_config.state.selected_index = index
+				dir_entry.selected_index = index
 			}
 		}
 
@@ -145,7 +144,7 @@ render_stripe :: proc(
 	}
 
 	color := rl.ColorLerp(normal_color, global_pallete.tertiary, amount)
-	if index == selected_index {
+	if index == dir_entry.selected_index {
 		color = global_pallete.accent
 	}
 
@@ -155,16 +154,15 @@ render_stripe :: proc(
 	return false
 	/************************************************************************/
 
-	is_double_clicked :: proc(hovered_index: i32) -> bool {
+	is_double_clicked :: proc(hovered_index: i32, dir_entry: ^DirectoryEntry) -> bool {
 		if !rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
 			return false
 		}
 
 		now := rl.GetTime()
-		// TODO: GLOBAL
-		double_click_interval := global_app_config.state.double_click_interval
-		last_click_time := &global_app_config.state.last_click_time
-		last_clicked_row := &global_app_config.state.last_clicked_row
+		double_click_interval := dir_entry.double_click_interval
+		last_click_time := &dir_entry.last_click_time
+		last_clicked_row := &dir_entry.last_clicked_row
 
 		if hovered_index >= 0 &&
 		   hovered_index == last_clicked_row^ &&

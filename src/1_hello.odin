@@ -103,8 +103,18 @@ _main :: proc() {
 	/* business logic ***********************************************************/
 	// TODO: move to proper place
 	// TODO: read FS data on separate thread
-	loaded_files := load_directory(global_app_config.state.path)
-	move_files(loaded_files, &global_app_config.state.files)
+	{
+		{
+			dir_left := &global_app_config.state.dirs[0]
+			loaded_files_left := load_directory(dir_left.path)
+			move_files(loaded_files_left, &dir_left.files)
+		}
+		{
+			dir_right := &global_app_config.state.dirs[1]
+			loaded_files_right := load_directory(dir_right.path)
+			move_files(loaded_files_right, &dir_right.files)
+		}
+	}
 	/****************************************************************************/
 
 	/* watch config *************************************************************/

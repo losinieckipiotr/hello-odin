@@ -5,6 +5,7 @@ import "core:encoding/json"
 import "core:log"
 import "core:os"
 import "core:strings"
+import "core:time"
 import NS "vendor:darwin/AppKit"
 
 DEFAULT_WINDOW_WIDTH :: 600
@@ -44,6 +45,35 @@ App_Config :: struct {
 	color_accent:      string,
 	color_font:        string,
 	state:             AppState,
+}
+
+AppState :: struct {
+	show_hidden_files: bool,
+	dirs:              [2]DirectoryEntry,
+}
+
+DirectoryEntry :: struct {
+	path:                  string,
+	selected_index:        i32,
+	files:                 [dynamic]FileEntry,
+	last_click_time:       f64 `json:"-"`,
+	last_clicked_row:      i32 `json:"-"`,
+	// 	Seconds, matching rl.GetTime()
+	double_click_interval: f64 `json:"-"`,
+}
+
+FileEntry :: struct {
+	name:            string,
+	is_file:         bool,
+	size:            i64,
+	modified:        time.Time,
+	hover_animation: [2]Hover_Animation `json:"-"`,
+}
+
+Hover_Animation :: struct {
+	from:       f32,
+	target:     f32,
+	start_time: f64,
 }
 
 global_app_config := App_Config{}
@@ -114,18 +144,6 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 		cfg = app_config_ptr
 	}
 
-	def_int :: proc(val: i32, def: i32) -> i32 {
-		return val == 0 ? def : val
-	}
-
-	def_str :: proc(val: string, def: string) -> string {
-		return len(val) == 0 ? strings.clone(def) : val
-	}
-
-	def_bool :: proc(val: bool, def: bool) -> bool {
-		return val == false ? def : val
-	}
-
 	g := &global_app_config
 
 	g.window_width = def_int(cfg.window_width, DEFAULT_WINDOW_WIDTH)
@@ -153,13 +171,9 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 	init_palette()
 
 	g.state.show_hidden_files = def_bool(cfg.state.show_hidden_files, false)
-	g.state.path = def_str(cfg.state.path, DEFAULT_STATE_PATH)
-	g.state.files = cfg.state.files
-	g.state.selected_index = def_int(cfg.state.selected_index, 0)
 
-	// g.state.last_click_time = 0.0 // not serialized, so it's 0 by default
-	g.state.last_clicked_row = -1 // not serialized and cannot be 0 by defaut
-	g.state.double_click_interval = f64(NS.Event.doubleClickInterval()) // not serialized
+	init_directory(&g.state.dirs[0], cfg.state.dirs[0])
+	init_directory(&g.state.dirs[1], cfg.state.dirs[1])
 
 	log.debugf("global_cfg initialized")
 
@@ -168,6 +182,29 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 		save_app_config()
 	}
 }
+
+def_int :: proc(val: i32, def: i32) -> i32 {
+	return val == 0 ? def : val
+}
+
+def_str :: proc(val: string, def: string) -> string {
+	return len(val) == 0 ? strings.clone(def) : val
+}
+
+def_bool :: proc(val: bool, def: bool) -> bool {
+	return val == false ? def : val
+}
+
+init_directory :: proc(dir_entry: ^DirectoryEntry, loaded_dir: DirectoryEntry) {
+	dir_entry.path = def_str(loaded_dir.path, DEFAULT_STATE_PATH)
+	dir_entry.selected_index = def_int(loaded_dir.selected_index, 0)
+	dir_entry.files = loaded_dir.files
+
+	// g.state.last_click_time = 0.0 // not serialized, so it's 0 by default
+	dir_entry.last_clicked_row = -1 // not serialized and cannot be 0 by defaut
+	dir_entry.double_click_interval = f64(NS.Event.doubleClickInterval()) // not serialized
+}
+
 
 app_config_destroy :: proc() {
 	delete(global_app_config.window_title)
@@ -179,8 +216,24 @@ app_config_destroy :: proc() {
 	delete(global_app_config.color_accent)
 	delete(global_app_config.color_font)
 
-	delete(global_app_config.state.path)
-	delete_files(&global_app_config.state.files)
+	destroy_state(&global_app_config.state)
+}
+
+destroy_state :: proc(state: ^AppState) {
+	destory_directory(&state.dirs[0])
+	destory_directory(&state.dirs[1])
+}
+
+destory_directory :: proc(dir_entry: ^DirectoryEntry) {
+	delete(dir_entry.path)
+	delete_files(&dir_entry.files)
+}
+
+destroy_files :: proc(files: [dynamic]FileEntry) {
+	for file in files {
+		delete(file.name)
+	}
+	delete(files)
 }
 
 /*
