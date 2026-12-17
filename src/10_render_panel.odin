@@ -20,6 +20,7 @@ PanelData :: struct {
 	content_height:     f64,
 	scroll_position:    f64,
 	is_dragging_scroll: bool,
+	render_frame:       u64,
 }
 
 PanelRect :: struct {

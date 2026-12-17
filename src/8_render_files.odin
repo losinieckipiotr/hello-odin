@@ -5,6 +5,7 @@ import rl "vendor:raylib"
 
 // TODO: move to config
 DARK_STRIPE_OPACITY :: 0.9
+ANIMATION_TIME :: 0.250 // seconds
 
 render_files :: proc(
 	font: rl.Font,
@@ -22,6 +23,8 @@ render_files :: proc(
 
 	panel := render_panel_start(panelId, panel_rect, content_height)
 	defer render_panel_end(panel)
+
+	panel.render_frame += 1
 
 	scroll_position := panel_get_scroll_position(panel)
 	panel_y_plus_scroll := i32(scroll_position) + panel_rect.panel_y
@@ -113,43 +116,23 @@ render_stripe :: proc(
 		}
 	}
 
-	hover_amount :: proc(animation: ^Hover_Animation, hover: bool) -> f32 {
-		duration :: 0.250 // seconds
-		now := rl.GetTime()
+	is_selected := index == dir_entry.selected_index
 
-		t := clamp(f32(now - animation.start_time) / duration, 0, 1)
-		eased := rl.EaseCubicOut(t, 0, 1, 1)
-		current := animation.from + (animation.target - animation.from) * eased
+	prepare_file_animations(file, panel, is_selected)
 
-		target: f32 = 0
-		if hover {
-			target = 1
-		}
-
-		if target != animation.target {
-			animation.from = current
-			animation.target = target
-			animation.start_time = now
-		}
-
-		return current
-	}
-
-	animation := &file.hover_animation[panel.id]
-	amount := hover_amount(animation, hover)
+	now := rl.GetTime()
+	hover_mix := animation_amount(&file.hover_animation[panel.id], hover, now)
+	selection_mix := animation_amount(&file.selection_animation[panel.id], is_selected, now)
 	normal_color := global_pallete.primary
 
 	if index % 2 == 0 {
 		normal_color = rl.ColorAlpha(normal_color, DARK_STRIPE_OPACITY)
 	}
 
-	color := rl.ColorLerp(normal_color, global_pallete.tertiary, amount)
-	if index == dir_entry.selected_index {
-		color = global_pallete.accent
-	}
+	hover_color := rl.ColorLerp(normal_color, global_pallete.tertiary, hover_mix)
+	color := rl.ColorLerp(hover_color, global_pallete.accent, selection_mix)
 
-	// ACTUAL RENDER
-	rl.DrawRectangleRec(rect, color)
+	rl.DrawRectangleRec(rect, color) // render
 
 	return false
 	/************************************************************************/
@@ -175,5 +158,51 @@ render_stripe :: proc(
 			last_click_time^ = now
 			return false
 		}
+	}
+
+	prepare_file_animations :: proc(file: ^FileEntry, panel: ^PanelData, is_selected: bool) {
+		last_frame := file.last_render_frame[panel.id]
+		render_frame := panel.render_frame
+
+		// check whether the row was skipped in rendering
+		// - `last_frame != 0` the row has been drawn before
+		// - `last_frame != render_frame - 1` it wasn’t drawn on the previous frame.
+		if last_frame != 0 && last_frame != render_frame - 1 {
+			// reset animation
+			file.hover_animation[panel.id] = {}
+			selection: f32 = 0
+
+			if is_selected {
+				selection = 1
+			}
+
+			file.selection_animation[panel.id] = {
+				from   = selection,
+				target = selection,
+			}
+		}
+
+		file.last_render_frame[panel.id] = render_frame
+	}
+
+	animation_amount :: proc(animation: ^Animation, active: bool, now: f64) -> f32 {
+		duration :: ANIMATION_TIME // seconds
+
+		t := clamp(f32(now - animation.start_time) / duration, 0, 1)
+		eased := rl.EaseCubicOut(t, 0, 1, 1)
+		current := animation.from + (animation.target - animation.from) * eased
+
+		target: f32 = 0
+		if active {
+			target = 1
+		}
+
+		if target != animation.target {
+			animation.from = current
+			animation.target = target
+			animation.start_time = now
+		}
+
+		return current
 	}
 }

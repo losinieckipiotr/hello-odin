@@ -63,14 +63,17 @@ DirectoryEntry :: struct {
 }
 
 FileEntry :: struct {
-	name:            string,
-	is_file:         bool,
-	size:            i64,
-	modified:        time.Time,
-	hover_animation: [2]Hover_Animation `json:"-"`,
+	name:                string,
+	is_file:             bool,
+	size:                i64,
+	modified:            time.Time,
+	// TODO: move animation and render data to panel
+	hover_animation:     [2]Animation `json:"-"`,
+	selection_animation: [2]Animation `json:"-"`,
+	last_render_frame:   [2]u64 `json:"-"`,
 }
 
-Hover_Animation :: struct {
+Animation :: struct {
 	from:       f32,
 	target:     f32,
 	start_time: f64,
