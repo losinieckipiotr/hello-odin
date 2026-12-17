@@ -15,7 +15,7 @@ PANEL_LEFT_ID: PanelId : 0
 PANEL_RIGHT_ID: PanelId : 1
 
 PanelData :: struct {
-	// id:                 PanelId,
+	id:                 PanelId,
 	rect:               PanelRect,
 	content_height:     f64,
 	scroll_position:    f64,
@@ -27,8 +27,8 @@ PanelRect :: struct {
 }
 
 _panels_data := [2]PanelData {
-	{rect = {0, 0, 0, 0}, scroll_position = 0},
-	{rect = {0, 0, 0, 0}, scroll_position = 0},
+	{id = PANEL_LEFT_ID, rect = {0, 0, 0, 0}, scroll_position = 0},
+	{id = PANEL_RIGHT_ID, rect = {0, 0, 0, 0}, scroll_position = 0},
 }
 
 init_panel_data :: proc(

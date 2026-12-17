@@ -22,10 +22,17 @@ AppState :: struct {
 }
 
 FileEntry :: struct {
-	name:     string,
-	is_file:  bool,
-	size:     i64,
-	modified: time.Time,
+	name:            string,
+	is_file:         bool,
+	size:            i64,
+	modified:        time.Time,
+	hover_animation: [2]Hover_Animation `json:"-"`,
+}
+
+Hover_Animation :: struct {
+	from:       f32,
+	target:     f32,
+	start_time: f64,
 }
 
 destroy_files :: proc(files: [dynamic]FileEntry) {

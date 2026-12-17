@@ -44,11 +44,11 @@ render_files :: proc(
 
 		is_mouse_enabled := !is_mouse_over_scroll_bar(panel)
 		skip_frame := render_stripe(
-			file,
+			panel,
+			&file,
 			auto_cast index,
 			auto_cast stripe_x,
 			auto_cast stripe_y,
-			panel_rect,
 			stripe_height,
 			is_mouse_enabled,
 		)
@@ -71,16 +71,16 @@ render_files :: proc(
 // we must skip frame if true was returned
 @(require_results)
 render_stripe :: proc(
-	record: FileEntry,
-	index: i32,
-	stripe_x: i32,
-	stripe_y: i32,
-	panel_rect: PanelRect,
-	stripe_height: i32,
+	panel: ^PanelData,
+	file: ^FileEntry,
+	index, stripe_x, stripe_y, stripe_height: i32,
 	is_mouse_enabled: bool,
 ) -> bool {
 	// TODO: GLOBAL
 	selected_index := global_app_config.state.selected_index
+
+	panel_rect := panel.rect
+
 	rect: rl.Rectangle = {
 		auto_cast stripe_x,
 		auto_cast stripe_y,
@@ -102,7 +102,7 @@ render_stripe :: proc(
 		skip_frame := false
 		if hover {
 			if is_double_clicked(index) {
-				skip_frame = open_entry(record)
+				skip_frame = open_entry(file^)
 			} else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
 				// TODO: GLOBAL
 				global_app_config.state.selected_index = index
@@ -114,20 +114,39 @@ render_stripe :: proc(
 		}
 	}
 
-	color: rl.Color
+	hover_amount :: proc(animation: ^Hover_Animation, hover: bool) -> f32 {
+		duration :: 0.250 // seconds
+		now := rl.GetTime()
 
-	// selected
+		t := clamp(f32(now - animation.start_time) / duration, 0, 1)
+		eased := rl.EaseCubicOut(t, 0, 1, 1)
+		current := animation.from + (animation.target - animation.from) * eased
+
+		target: f32 = 0
+		if hover {
+			target = 1
+		}
+
+		if target != animation.target {
+			animation.from = current
+			animation.target = target
+			animation.start_time = now
+		}
+
+		return current
+	}
+
+	animation := &file.hover_animation[panel.id]
+	amount := hover_amount(animation, hover)
+	normal_color := global_pallete.primary
+
+	if index % 2 == 0 {
+		normal_color = rl.ColorAlpha(normal_color, DARK_STRIPE_OPACITY)
+	}
+
+	color := rl.ColorLerp(normal_color, global_pallete.tertiary, amount)
 	if index == selected_index {
 		color = global_pallete.accent
-		// hover
-	} else if hover {
-		color = global_pallete.tertiary
-		// darker stripe
-	} else if index % 2 == 0 {
-		color = rl.ColorAlpha(global_pallete.primary, DARK_STRIPE_OPACITY)
-		// default stripe
-	} else {
-		color = global_pallete.primary
 	}
 
 	// ACTUAL RENDER
