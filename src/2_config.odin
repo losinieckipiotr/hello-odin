@@ -113,6 +113,10 @@ save_app_config :: proc() {
 	log.debug("save_app_config")
 
 	json_data, err := json.marshal(global_app_config, {pretty = true})
+	if err != nil {
+		log.errorf("Failed to marshal global_app_config, err: %v", err)
+		os.exit(1)
+	}
 	defer delete(json_data)
 
 	write_error := os.write_entire_file(CONFIG_FILE_NAME, json_data)

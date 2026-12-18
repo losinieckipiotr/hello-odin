@@ -1,7 +1,5 @@
 package hello
 
-import "base:runtime"
-import "core:c"
 import "core:log"
 import "core:os"
 import "core:strconv"

@@ -6,7 +6,6 @@ import "core:log"
 import "core:os"
 import "core:slice"
 import "core:strings"
-import "core:time"
 
 load_directory :: proc(directory: string) -> [dynamic]FileEntry {
 	assert(os.is_absolute_path(directory), directory)
@@ -27,7 +26,7 @@ load_directory :: proc(directory: string) -> [dynamic]FileEntry {
 
 	files := make([dynamic]FileEntry)
 
-	for entry, index in entries {
+	for &entry in entries {
 		should_skip_hidden_entry :: proc(entry: os.File_Info) -> bool {
 			if !global_app_config.state.show_hidden_files {
 				if strings.starts_with(entry.name, ".") {
@@ -116,7 +115,6 @@ open_entry :: proc(entry: FileEntry, dir_entry: ^DirectoryEntry) -> bool {
 
 	if entry.is_file {
 		// TODO: open task on separate thread
-		path_top_open_c_temp := strings.clone_to_cstring(path_to_open_temp, context.temp_allocator)
 		cmd := fmt.tprintf("open \"%v\"", path_to_open_temp)
 		cmd_c_temp := strings.clone_to_cstring(cmd, context.temp_allocator)
 

@@ -1,6 +1,5 @@
 package hello
-import "core:log"
-import rl "vendor:raylib"
+// import rl "vendor:raylib"
 
 when IMAGE_POC {
 	load_image :: proc() {

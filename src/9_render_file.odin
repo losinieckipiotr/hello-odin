@@ -1,6 +1,5 @@
 package hello
 
-import "base:runtime"
 import "core:fmt"
 import "core:log"
 import "core:os"

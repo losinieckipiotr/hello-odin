@@ -1,6 +1,5 @@
 package hello
 
-import "core:log"
 import "core:math"
 import rl "vendor:raylib"
 
