@@ -164,8 +164,6 @@ main :: proc() {
 				os.exit(1)
 			}
 
-			diff := time.diff(source_stat.modification_time, binary_stat.modification_time)
-
 			log.debugf("source_stat: %v", source_stat.modification_time)
 			log.debugf("binary_stat: %v", binary_stat.modification_time)
 
@@ -182,29 +180,36 @@ main :: proc() {
 		// TODO: handle error
 		os.rename(binary_path, old_binary_path)
 
-		// TODO: pass current args
-		args_len := len(os.args)
-		if args_len > 1 {
-			log.error("not implemented passing args after rebuild")
+		build_cmd := [?]string{"odin", "build", "-vet", "-debug", "-file", file_path}
+
+		log.info("Rebuilding with command:", strings.join(build_cmd[:], " "))
+		status, _ := run_cmd(build_cmd[:])
+		if status == nil {
+			log.error("run_cmd must return status in wait mode")
 			os.exit(1)
 		}
 
-		build_cmd := [?]string{"odin", "build", "-debug", "-file", file_path}
+		if status != 0 {
+			log.error("Rebuilding self failed")
+			log.info("Renaming old binary back to original name")
+			// TODO: handle error
+			os.rename(old_binary_path, binary_path)
+			os.exit(1)
+		}
 
-		log.info("Rebuilding with command:", strings.join(build_cmd[:], " "))
-		run_cmd(build_cmd[:])
+		re_run_cmd: [dynamic]string = {}
+		os_args := os.args
+		for arg in os_args {
+			append(&re_run_cmd, arg)
+		}
 
-		// TODO: if build failed rename old binary back to original name
-
-		re_run_cmd := [?]string{binary_path}
 		log.info("Running rebuilt binary:", strings.join(re_run_cmd[:], " "))
 
 		run_cmd(re_run_cmd[:])
 
-		// TODO
-		// log.info("Removing old binary:", old_binary_path)
-		// // TODO: handle error
-		// os.remove(old_binary_path)
+		log.info("Removing old binary:", old_binary_path)
+		// TODO: handle error
+		os.remove(old_binary_path)
 
 		log.debug("Exiting from parent process after rebuilding self")
 		os.exit(0)
@@ -232,7 +237,7 @@ main :: proc() {
 		if !os.is_dir(build_dir) {
 			create_build_dir(build_dir)
 		} else if clean {
-			log.info("removing build directory: %v", build_dir)
+			log.infof("removing build directory: %v", build_dir)
 			err := os.remove_all(build_dir)
 			if err != nil {
 				log.error("Failed to clean build directory")
@@ -243,7 +248,7 @@ main :: proc() {
 		}
 
 		create_build_dir :: proc(build_dir: string) {
-			log.info("creating build directory: %v", build_dir)
+			log.infof("creating build directory: %v", build_dir)
 			err := os.make_directory(build_dir)
 
 			if (err != nil) {
@@ -402,7 +407,16 @@ main :: proc() {
 		out_arg := strings.concatenate({"-out:", BUILD_DIR_NAME, "/", APP_BIN_NAME})
 		src_arg := strings.concatenate({"./", SOURCE_FILES_DIR_NAME})
 		// TODO: doc all options and flags
-		status, _ := run_cmd({"odin", "build", src_arg, "-debug", out_arg, "-vet"})
+		status, _ := run_cmd(
+		{
+			"odin",
+			"build",
+			src_arg,
+			"-debug",
+			out_arg,
+			// "-vet"
+		},
+		)
 		if status == nil {
 			log.error("run_cmd should always return status when waiting")
 			os.exit(1)
@@ -425,6 +439,7 @@ main :: proc() {
 	}
 }
 
+// Returns the exit status of the child process and its PID. If do_not_wait is true, returns nil for the status and the child PID immediately.
 run_cmd :: proc(command: []string, do_not_wait: bool = false) -> (Maybe(i32), posix.pid_t) {
 	log.debugf("run_cmd command: %v", command)
 	wait_for_child_process := !do_not_wait
@@ -436,7 +451,6 @@ run_cmd :: proc(command: []string, do_not_wait: bool = false) -> (Maybe(i32), po
 		os.exit(1)
 	} else if child_pid == 0 {
 		// child process
-		s: cstring = "a"
 
 		binary := strings.clone_to_cstring(command[0])
 
