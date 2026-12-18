@@ -10,7 +10,7 @@ ANIMATION_TIME :: 0.250 // seconds
 render_files :: proc(
 	font: rl.Font,
 	font_size: f32,
-	panelId: PanelId,
+	side: PanelSide,
 	dir_entry: ^DirectoryEntry,
 	panel_rect: PanelRect,
 	padding_x: i32,
@@ -21,7 +21,7 @@ render_files :: proc(
 	entries_len := len(files)
 	content_height := f64(stripe_height) * f64(entries_len)
 
-	panel := render_panel_start(panelId, panel_rect, content_height)
+	panel := render_panel_start(side, panel_rect, content_height)
 	defer render_panel_end(panel)
 
 	panel.render_frame += 1
@@ -105,9 +105,13 @@ render_stripe :: proc(
 		skip_frame := false
 		if hover {
 			if is_double_clicked(index, dir_entry) {
-				skip_frame = open_entry(file^, dir_entry)
+				skip_frame = open_entry(file^, dir_entry, panel.side)
 			} else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
-				dir_entry.selected_index = index
+				// TODO: global
+				global_app_config.state.selected_file = {
+					index = index,
+					side  = panel.side,
+				}
 			}
 		}
 
@@ -116,13 +120,19 @@ render_stripe :: proc(
 		}
 	}
 
-	is_selected := index == dir_entry.selected_index
+
+	is_selected := false
+	// TODO: global
+	if global_app_config.state.selected_file.side == panel.side &&
+	   global_app_config.state.selected_file.index == index {
+		is_selected = true
+	}
 
 	prepare_file_animations(file, panel, is_selected)
 
 	now := rl.GetTime()
-	hover_mix := animation_amount(&file.hover_animation[panel.id], hover, now)
-	selection_mix := animation_amount(&file.selection_animation[panel.id], is_selected, now)
+	hover_mix := animation_amount(&file.hover_animation[panel.side], hover, now)
+	selection_mix := animation_amount(&file.selection_animation[panel.side], is_selected, now)
 	normal_color := global_pallete.primary
 
 	if index % 2 == 0 {
@@ -161,7 +171,7 @@ render_stripe :: proc(
 	}
 
 	prepare_file_animations :: proc(file: ^FileEntry, panel: ^PanelData, is_selected: bool) {
-		last_frame := file.last_render_frame[panel.id]
+		last_frame := file.last_render_frame[panel.side]
 		render_frame := panel.render_frame
 
 		// check whether the row was skipped in rendering
@@ -169,20 +179,20 @@ render_stripe :: proc(
 		// - `last_frame != render_frame - 1` it wasn’t drawn on the previous frame.
 		if last_frame != 0 && last_frame != render_frame - 1 {
 			// reset animation
-			file.hover_animation[panel.id] = {}
+			file.hover_animation[panel.side] = {}
 			selection: f32 = 0
 
 			if is_selected {
 				selection = 1
 			}
 
-			file.selection_animation[panel.id] = {
+			file.selection_animation[panel.side] = {
 				from   = selection,
 				target = selection,
 			}
 		}
 
-		file.last_render_frame[panel.id] = render_frame
+		file.last_render_frame[panel.side] = render_frame
 	}
 
 	animation_amount :: proc(animation: ^Animation, active: bool, now: f64) -> f32 {

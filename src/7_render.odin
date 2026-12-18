@@ -85,8 +85,8 @@ render :: proc() {
 	render_background()
 
 	when !IMAGE_POC {
-		left_dir := &global_app_config.state.dirs[0]
-		right_dir := &global_app_config.state.dirs[1]
+		left_dir := &global_app_config.state.dirs[.Left]
+		right_dir := &global_app_config.state.dirs[.Right]
 
 		window_width := global_app_config.window_width
 		window_height := global_app_config.window_height
@@ -128,7 +128,7 @@ render :: proc() {
 			render_files(
 				font.?,
 				auto_cast font_size,
-				PANEL_LEFT_ID,
+				.Left,
 				left_dir,
 				panel_rect_left,
 				padding_x,
@@ -138,7 +138,7 @@ render :: proc() {
 			render_files(
 				font.?,
 				auto_cast font_size,
-				PANEL_RIGHT_ID,
+				.Right,
 				right_dir,
 				panel_rect_right,
 				padding_x,

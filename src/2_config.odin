@@ -47,14 +47,24 @@ App_Config :: struct {
 	state:             AppState,
 }
 
+PanelSide :: enum {
+	Left,
+	Right,
+}
+
 AppState :: struct {
 	show_hidden_files: bool,
-	dirs:              [2]DirectoryEntry,
+	dirs:              [PanelSide]DirectoryEntry,
+	selected_file:     SelectedFile,
+}
+
+SelectedFile :: struct {
+	side:  PanelSide,
+	index: i32,
 }
 
 DirectoryEntry :: struct {
 	path:                  string,
-	selected_index:        i32,
 	files:                 [dynamic]FileEntry,
 	last_click_time:       f64 `json:"-"`,
 	last_clicked_row:      i32 `json:"-"`,
@@ -179,8 +189,10 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 
 	g.state.show_hidden_files = def_bool(cfg.state.show_hidden_files, false)
 
-	init_directory(&g.state.dirs[0], cfg.state.dirs[0])
-	init_directory(&g.state.dirs[1], cfg.state.dirs[1])
+	g.state.selected_file = cfg.state.selected_file
+
+	init_directory(&g.state.dirs[.Left], cfg.state.dirs[.Left])
+	init_directory(&g.state.dirs[.Right], cfg.state.dirs[.Right])
 
 	log.debugf("global_cfg initialized")
 
@@ -204,7 +216,6 @@ def_bool :: proc(val: bool, def: bool) -> bool {
 
 init_directory :: proc(dir_entry: ^DirectoryEntry, loaded_dir: DirectoryEntry) {
 	dir_entry.path = def_str(loaded_dir.path, DEFAULT_STATE_PATH)
-	dir_entry.selected_index = def_int(loaded_dir.selected_index, 0)
 	dir_entry.files = loaded_dir.files
 
 	// g.state.last_click_time = 0.0 // not serialized, so it's 0 by default
@@ -227,8 +238,8 @@ app_config_destroy :: proc() {
 }
 
 destroy_state :: proc(state: ^AppState) {
-	destory_directory(&state.dirs[0])
-	destory_directory(&state.dirs[1])
+	destory_directory(&state.dirs[.Left])
+	destory_directory(&state.dirs[.Right])
 }
 
 destory_directory :: proc(dir_entry: ^DirectoryEntry) {

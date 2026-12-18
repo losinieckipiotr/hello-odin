@@ -8,13 +8,8 @@ SCROLL_TRACK_OPACITY :: 0.3
 MIN_THUMB_HEIGHT :: 20.0
 SCROLL_BAR_WIDTH :: 16
 
-PanelId :: distinct int
-
-PANEL_LEFT_ID: PanelId : 0
-PANEL_RIGHT_ID: PanelId : 1
-
 PanelData :: struct {
-	id:                 PanelId,
+	side:               PanelSide,
 	rect:               PanelRect,
 	content_height:     f64,
 	scroll_position:    f64,
@@ -26,17 +21,17 @@ PanelRect :: struct {
 	panel_x, panel_y, panel_width, panel_height: i32,
 }
 
-_panels_data := [2]PanelData {
-	{id = PANEL_LEFT_ID, rect = {0, 0, 0, 0}, scroll_position = 0},
-	{id = PANEL_RIGHT_ID, rect = {0, 0, 0, 0}, scroll_position = 0},
+_panels_data: [PanelSide]PanelData = {
+	.Left = {side = PanelSide.Left},
+	.Right = {side = PanelSide.Right},
 }
 
 init_panel_data :: proc(
-	panelId: PanelId,
+	side: PanelSide,
 	panel_rect: PanelRect,
 	panel_content_height: f64,
 ) -> ^PanelData {
-	panel_data := &_panels_data[panelId]
+	panel_data := &_panels_data[side]
 	panel_data^.rect = panel_rect
 	panel_data^.content_height = panel_content_height
 	// panel_data.scroll_position is persistent between frames
@@ -57,11 +52,11 @@ set_is_dragging_scroll :: proc(panel: ^PanelData, value: bool) {
 }
 
 render_panel_start :: proc(
-	panelId: PanelId,
+	side: PanelSide,
 	panel_rect: PanelRect,
 	content_height: f64,
 ) -> ^PanelData {
-	panel := init_panel_data(panelId, panel_rect, content_height)
+	panel := init_panel_data(side, panel_rect, content_height)
 	handle_scroll_events(panel)
 
 	// Clip both the row and its text to the panel bounds.
