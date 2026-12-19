@@ -73,12 +73,18 @@ shutdown :: proc "contextless" () {
 }
 
 _main :: proc() {
-
-
 	/* config *******************************************************************/
 	log.debug("Loading app config")
 	app_config_init()
 	defer app_config_destroy()
+	/****************************************************************************/
+
+	/* workers ******************************************************************/
+	worker, task_channel, result_channel := start_worker()
+	defer {
+		destroy_worker(worker, task_channel, result_channel)
+	}
+	wait_for_worker(worker, task_channel, result_channel)
 	/****************************************************************************/
 
 	/* raylib *******************************************************************/
