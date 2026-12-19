@@ -407,16 +407,7 @@ main :: proc() {
 		out_arg := strings.concatenate({"-out:", BUILD_DIR_NAME, "/", APP_BIN_NAME})
 		src_arg := strings.concatenate({"./", SOURCE_FILES_DIR_NAME})
 		// TODO: doc all options and flags
-		status, _ := run_cmd(
-		{
-			"odin",
-			"build",
-			src_arg,
-			"-debug",
-			out_arg,
-			// "-vet"
-		},
-		)
+		status, _ := run_cmd({"odin", "build", src_arg, "-debug", out_arg, "-vet"})
 		if status == nil {
 			log.error("run_cmd should always return status when waiting")
 			os.exit(1)

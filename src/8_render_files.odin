@@ -5,7 +5,7 @@ import rl "vendor:raylib"
 
 // TODO: move to config
 DARK_STRIPE_OPACITY :: 0.9
-ANIMATION_TIME :: 0.250 // seconds
+ANIMATION_TIME :: 0.125 // seconds
 
 render_files :: proc(
 	font: rl.Font,
@@ -24,16 +24,18 @@ render_files :: proc(
 	panel := render_panel_start(side, panel_rect, content_height)
 	defer render_panel_end(panel)
 
-	panel.render_frame += 1
-
 	scroll_position := panel_get_scroll_position(panel)
-	panel_y_plus_scroll := i32(scroll_position) + panel_rect.panel_y
+	offset := i32(scroll_position) + panel_rect.panel_y
 	text_x := f32(panel_rect.panel_x + padding_x)
 	stripe_x := text_x - f32(padding_x)
 
+	if handle_keyboard_input(panel, dir_entry, stripe_x, offset, stripe_height) {
+		return
+	}
+
 	/* rendering file entries in a loop *****************************************/
 	for &file, index in files {
-		stripe_y := f32(panel_y_plus_scroll) + f32(stripe_height) * f32(index)
+		stripe_y := get_stripe_y(offset, stripe_height, index)
 		text_y := stripe_y + (f32(stripe_height) - font_size) / 2.0
 
 		// The entire row is above the panel.
@@ -52,8 +54,8 @@ render_files :: proc(
 			dir_entry,
 			&file,
 			auto_cast index,
-			auto_cast stripe_x,
-			auto_cast stripe_y,
+			stripe_x,
+			stripe_y,
 			stripe_height,
 			is_mouse_enabled,
 		)
@@ -73,23 +75,101 @@ render_files :: proc(
 
 /* procedures ***************************************************************/
 
+handle_keyboard_input :: proc(
+	panel: ^PanelData,
+	dir_entry: ^DirectoryEntry,
+	stripe_x: f32,
+	offset: i32,
+	stripe_height: i32,
+) -> bool {
+	// TODO: global
+	selected_file := global_app_config.state.selected_file
+	index := selected_file.index
+
+	if selected_file.side != panel.side {
+		return false
+	}
+
+	if rl.IsKeyPressed(rl.KeyboardKey.ENTER) {
+		log.debug("ENTER pressed")
+
+		if index > -1 && int(index) < len(dir_entry.files) {
+			entry := dir_entry.files[index]
+			skip_frame := open_dir_or_file(entry, dir_entry, panel)
+
+			return skip_frame
+		}
+	} else if rl.IsKeyPressed(rl.KeyboardKey.DOWN) || rl.IsKeyPressedRepeat(rl.KeyboardKey.DOWN) {
+		log.debug("DOWN pressed")
+
+		next_index := uint(index) + 1
+		if next_index < len(dir_entry.files) {
+			// TODO: global
+			global_app_config.state.selected_file.index = auto_cast next_index
+
+			panel_bottom := f32(panel.rect.panel_y + panel.rect.panel_height)
+			stripe_y := get_stripe_y(offset, stripe_height, auto_cast next_index)
+			rect := get_stripe_rect(stripe_x, stripe_y, panel.rect.panel_width, stripe_height)
+			rect_bottom := rect.y + rect.height
+			diff := panel_bottom - rect_bottom - f32(2 * stripe_height)
+
+			if diff < 0 {
+				scroll_by(panel, -f64(diff))
+			}
+		}
+
+	} else if rl.IsKeyPressed(rl.KeyboardKey.UP) || rl.IsKeyPressedRepeat(rl.KeyboardKey.UP) {
+		log.debug("UP pressed")
+
+		prev_index := uint(index) - 1
+		if prev_index < len(dir_entry.files) {
+			// TODO: global
+			global_app_config.state.selected_file.index = auto_cast prev_index
+
+			panel_top := f32(panel.rect.panel_y)
+			stripe_y := get_stripe_y(offset, stripe_height, auto_cast prev_index)
+			diff := stripe_y - panel_top - f32(2 * stripe_height)
+
+			if diff < 0 {
+				scroll_by(panel, f64(diff))
+			}
+		}
+
+	} else if rl.IsKeyPressed(rl.KeyboardKey.TAB) {
+		if !_tab_was_pressed {
+			log.debug("TAB pressed")
+			_tab_was_pressed = true
+			// TODO: global
+			if selected_file.side == .Left {
+				global_app_config.state.selected_file = {.Right, 0}
+			} else {
+				global_app_config.state.selected_file = {.Left, 0}
+			}
+		}
+	}
+
+	if rl.IsKeyReleased(rl.KeyboardKey.TAB) {
+		log.debug("TAB released")
+
+		_tab_was_pressed = false
+	}
+
+	return false
+}
+
 // we must skip frame if true was returned
 @(require_results)
 render_stripe :: proc(
 	panel: ^PanelData,
 	dir_entry: ^DirectoryEntry,
 	file: ^FileEntry,
-	index, stripe_x, stripe_y, stripe_height: i32,
+	index: i32,
+	stripe_x, stripe_y: f32,
+	stripe_height: i32,
 	is_mouse_enabled: bool,
 ) -> bool {
 	panel_rect := panel.rect
-
-	rect: rl.Rectangle = {
-		auto_cast stripe_x,
-		auto_cast stripe_y,
-		f32(panel_rect.panel_width),
-		f32(stripe_height),
-	}
+	rect := get_stripe_rect(stripe_x, stripe_y, panel_rect.panel_width, stripe_height)
 
 	hover := false
 	if is_mouse_enabled {
@@ -105,7 +185,7 @@ render_stripe :: proc(
 		skip_frame := false
 		if hover {
 			if is_double_clicked(index, dir_entry) {
-				skip_frame = open_entry(file^, dir_entry, panel.side)
+				skip_frame = open_dir_or_file(file^, dir_entry, panel)
 			} else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
 				// TODO: global
 				global_app_config.state.selected_file = {
@@ -131,16 +211,16 @@ render_stripe :: proc(
 	prepare_file_animations(file, panel, is_selected)
 
 	now := rl.GetTime()
-	hover_mix := animation_amount(&file.hover_animation[panel.side], hover, now)
-	selection_mix := animation_amount(&file.selection_animation[panel.side], is_selected, now)
-	normal_color := global_pallete.primary
+	hover_mix := animation_amount(&file.hover_animation[panel.side], hover, now, ANIMATION_TIME)
+	selection_mix := animation_amount(&file.selection_animation[panel.side], is_selected, now, 0)
+	normal_color := global_palette.primary
 
 	if index % 2 == 0 {
 		normal_color = rl.ColorAlpha(normal_color, DARK_STRIPE_OPACITY)
 	}
 
-	hover_color := rl.ColorLerp(normal_color, global_pallete.tertiary, hover_mix)
-	color := rl.ColorLerp(hover_color, global_pallete.accent, selection_mix)
+	hover_color := rl.ColorLerp(normal_color, global_palette.tertiary, hover_mix)
+	color := rl.ColorLerp(hover_color, global_palette.accent, selection_mix)
 
 	rl.DrawRectangleRec(rect, color) // render
 
@@ -195,9 +275,7 @@ render_stripe :: proc(
 		file.last_render_frame[panel.side] = render_frame
 	}
 
-	animation_amount :: proc(animation: ^Animation, active: bool, now: f64) -> f32 {
-		duration :: ANIMATION_TIME // seconds
-
+	animation_amount :: proc(animation: ^Animation, active: bool, now: f64, duration: f32) -> f32 {
 		t := clamp(f32(now - animation.start_time) / duration, 0, 1)
 		eased := rl.EaseCubicOut(t, 0, 1, 1)
 		current := animation.from + (animation.target - animation.from) * eased
@@ -215,4 +293,17 @@ render_stripe :: proc(
 
 		return current
 	}
+}
+
+get_stripe_rect :: proc(
+	stripe_x: f32,
+	stripe_y: f32,
+	panel_width: i32,
+	stripe_height: i32,
+) -> rl.Rectangle {
+	return {stripe_x, stripe_y, f32(panel_width), f32(stripe_height)}
+}
+
+get_stripe_y :: proc(offset: i32, stripe_height: i32, index: int) -> f32 {
+	return f32(offset) + f32(stripe_height) * f32(index)
 }

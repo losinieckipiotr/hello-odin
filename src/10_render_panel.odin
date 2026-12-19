@@ -21,10 +21,14 @@ PanelRect :: struct {
 	panel_x, panel_y, panel_width, panel_height: i32,
 }
 
+// TODO: move to better place
 _panels_data: [PanelSide]PanelData = {
 	.Left = {side = PanelSide.Left},
 	.Right = {side = PanelSide.Right},
 }
+
+// TODO: move to better place
+_tab_was_pressed := false
 
 init_panel_data :: proc(
 	side: PanelSide,
@@ -43,12 +47,26 @@ panel_get_scroll_position :: proc(panel: ^PanelData) -> f64 {
 	return panel.scroll_position
 }
 
-set_scroll_positon :: proc(panel: ^PanelData, value: f64) {
+get_max_scroll_position :: proc(panel: ^PanelData) -> f64 {
+	return (panel.content_height - f64(panel.rect.panel_height)) * -1.0
+}
+
+set_scroll_position :: proc(panel: ^PanelData, value: f64) {
 	panel^.scroll_position = value
 }
 
 set_is_dragging_scroll :: proc(panel: ^PanelData, value: bool) {
 	panel^.is_dragging_scroll = value
+}
+
+scroll_by :: proc(panel: ^PanelData, value: f64) {
+	max_scroll := get_max_scroll_position(panel)
+	min_position := math.min(max_scroll, 0)
+
+	set_scroll_position(
+		panel,
+		math.max(min_position, math.min(panel_get_scroll_position(panel) - value, 0)),
+	)
 }
 
 render_panel_start :: proc(
@@ -67,20 +85,20 @@ render_panel_start :: proc(
 		panel_rect.panel_height,
 	)
 
+	panel.render_frame += 1
+
 	return panel
 
 	handle_scroll_events :: proc(panel: ^PanelData) {
 		content_height := panel.content_height
 		panel_height := panel.rect.panel_height
 
-
 		mouse_position := rl.GetMousePosition()
-
 
 		// handle mouse wheel scroll
 		// TODO: GLOBAL
 		mouse_wheel_move := global_scroll_mouse_wheel_accumulator
-		max_scroll := (content_height - f64(panel_height)) * -1.0
+		max_scroll := get_max_scroll_position(panel)
 		min_position := math.min(max_scroll, 0)
 
 		if mouse_wheel_move != 0 {
@@ -95,7 +113,7 @@ render_panel_start :: proc(
 				return
 			}
 
-			set_scroll_positon(
+			set_scroll_position(
 				panel,
 				math.max(
 					min_position,
@@ -115,7 +133,7 @@ render_panel_start :: proc(
 					delta := f64(rl.GetMouseDelta()[1])
 					new_position :=
 						panel_get_scroll_position(panel) - delta * scroll_range / f64(travel)
-					set_scroll_positon(panel, math.max(min_position, math.min(new_position, 0)))
+					set_scroll_position(panel, math.max(min_position, math.min(new_position, 0)))
 				}
 			}
 		}
@@ -168,7 +186,7 @@ render_panel_end :: proc(panel: ^PanelData) {
 				if travel > 0 {
 					thumb_top := f64(mouse_position.y) - f64(panel_y) - f64(thumb_height) / 2.0
 					clicked_progress := math.max(0.0, math.min(1.0, thumb_top / f64(travel)))
-					set_scroll_positon(panel, -clicked_progress * scroll_range)
+					set_scroll_position(panel, -clicked_progress * scroll_range)
 				}
 			}
 		}
@@ -179,10 +197,10 @@ render_panel_end :: proc(panel: ^PanelData) {
 		// render track
 		rl.DrawRectangleRec(
 			track_rect,
-			rl.ColorAlpha(global_pallete.secondary, SCROLL_TRACK_OPACITY),
+			rl.ColorAlpha(global_palette.secondary, SCROLL_TRACK_OPACITY),
 		)
 		// render thumb
-		rl.DrawRectangleRec(thumb_rect, global_pallete.secondary)
+		rl.DrawRectangleRec(thumb_rect, global_palette.secondary)
 	}
 }
 

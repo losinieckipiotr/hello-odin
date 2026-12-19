@@ -79,6 +79,7 @@ FileEntry :: struct {
 	modified:            time.Time,
 	// TODO: move animation and render data to panel
 	hover_animation:     [2]Animation `json:"-"`,
+	// TODO: I don't like selection animation, to remove
 	selection_animation: [2]Animation `json:"-"`,
 	last_render_frame:   [2]u64 `json:"-"`,
 }
@@ -219,7 +220,7 @@ init_directory :: proc(dir_entry: ^DirectoryEntry, loaded_dir: DirectoryEntry) {
 	dir_entry.files = loaded_dir.files
 
 	// g.state.last_click_time = 0.0 // not serialized, so it's 0 by default
-	dir_entry.last_clicked_row = -1 // not serialized and cannot be 0 by defaut
+	dir_entry.last_clicked_row = -1 // not serialized and cannot be 0 by default
 	dir_entry.double_click_interval = f64(NS.Event.doubleClickInterval()) // not serialized
 }
 
@@ -238,11 +239,11 @@ app_config_destroy :: proc() {
 }
 
 destroy_state :: proc(state: ^AppState) {
-	destory_directory(&state.dirs[.Left])
-	destory_directory(&state.dirs[.Right])
+	destroy_directory(&state.dirs[.Left])
+	destroy_directory(&state.dirs[.Right])
 }
 
-destory_directory :: proc(dir_entry: ^DirectoryEntry) {
+destroy_directory :: proc(dir_entry: ^DirectoryEntry) {
 	delete(dir_entry.path)
 	delete_files(&dir_entry.files)
 }

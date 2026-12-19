@@ -105,7 +105,7 @@ move_files :: proc(src: [dynamic]FileEntry, dest: ^[dynamic]FileEntry) {
 // returns after opening new dir, we must skip frame because memory for old
 // files is invalid
 @(require_results)
-open_entry :: proc(entry: FileEntry, dir_entry: ^DirectoryEntry, side: PanelSide) -> bool {
+open_dir_or_file :: proc(entry: FileEntry, dir_entry: ^DirectoryEntry, panel: ^PanelData) -> bool {
 	current_path := dir_entry.path
 	path_to_open_temp, err := os.join_path({current_path, entry.name}, context.temp_allocator)
 	if err != nil {
@@ -141,9 +141,10 @@ open_entry :: proc(entry: FileEntry, dir_entry: ^DirectoryEntry, side: PanelSide
 
 		// TODO: global state
 		global_app_config.state.selected_file = SelectedFile {
-			side  = side,
+			side  = panel.side,
 			index = 0,
 		}
+		panel.scroll_position = 0
 
 		return true
 	}

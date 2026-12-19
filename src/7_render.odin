@@ -18,7 +18,7 @@ ColorPallette :: struct {
 	border_color: rl.Color,
 }
 
-global_pallete := ColorPallette{}
+global_palette := ColorPallette{}
 
 get_color_form_string :: proc(color_str: string) -> rl.Color {
 	// TODO: do not break just return black?
@@ -60,13 +60,13 @@ get_color_form_string :: proc(color_str: string) -> rl.Color {
 }
 
 init_palette :: proc() {
-	global_pallete.primary = get_color_form_string(global_app_config.color_primary)
-	global_pallete.secondary = get_color_form_string(global_app_config.color_secondary)
-	global_pallete.tertiary = get_color_form_string(global_app_config.color_tertiary)
-	global_pallete.background = get_color_form_string(global_app_config.color_background)
-	global_pallete.accent = get_color_form_string(global_app_config.color_accent)
-	global_pallete.font = get_color_form_string(global_app_config.color_font)
-	global_pallete.border_color = rl.ColorAlpha(global_pallete.primary, COLOR_BORDER_COLOR_ALPHA)
+	global_palette.primary = get_color_form_string(global_app_config.color_primary)
+	global_palette.secondary = get_color_form_string(global_app_config.color_secondary)
+	global_palette.tertiary = get_color_form_string(global_app_config.color_tertiary)
+	global_palette.background = get_color_form_string(global_app_config.color_background)
+	global_palette.accent = get_color_form_string(global_app_config.color_accent)
+	global_palette.font = get_color_form_string(global_app_config.color_font)
+	global_palette.border_color = rl.ColorAlpha(global_palette.primary, COLOR_BORDER_COLOR_ALPHA)
 }
 
 
@@ -151,7 +151,7 @@ render :: proc() {
 			divider.panel_y,
 			divider.panel_width,
 			divider.panel_height,
-			global_pallete.border_color,
+			global_palette.border_color,
 		)
 	}
 
@@ -185,7 +185,7 @@ render :: proc() {
 	}
 
 	render_background :: proc() {
-		rl.ClearBackground(global_pallete.background)
+		rl.ClearBackground(global_palette.background)
 
 		when !IMAGE_POC {
 			return
@@ -240,7 +240,7 @@ render :: proc() {
 		padding := global_app_config.padding
 		window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
 
-		rl.DrawRectangleLinesEx(window_border, f32(padding), global_pallete.border_color)
+		rl.DrawRectangleLinesEx(window_border, f32(padding), global_palette.border_color)
 	}
 	/* **************************************************************************/
 }

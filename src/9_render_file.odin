@@ -9,7 +9,7 @@ import rl "vendor:raylib"
 
 render_first_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
 	c_record_info := rl.TextFormat("| %s |", file.name)
-	rl.DrawTextEx(font, c_record_info, {x, y}, font_size, 0, global_pallete.font)
+	rl.DrawTextEx(font, c_record_info, {x, y}, font_size, 0, global_palette.font)
 }
 
 render_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
@@ -22,7 +22,7 @@ render_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
 
 	c_record_info := rl.TextFormat("| %s | %s | %s at %s |", file.name, size, dd_mm_yyyy, hms)
 
-	rl.DrawTextEx(font, c_record_info, {x, y}, f32(font_size), 0, global_pallete.font)
+	rl.DrawTextEx(font, c_record_info, {x, y}, f32(font_size), 0, global_palette.font)
 }
 
 // returned values should be deleted by caller
