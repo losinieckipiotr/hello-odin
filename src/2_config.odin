@@ -7,6 +7,7 @@ import "core:os"
 import "core:strings"
 import "core:time"
 import NS "vendor:darwin/AppKit"
+import rl "vendor:raylib"
 
 DEFAULT_WINDOW_WIDTH :: 600
 DEFAULT_WINDOW_HEIGHT :: 480
@@ -53,6 +54,9 @@ PanelSide :: enum {
 }
 
 AppState :: struct {
+	image_mode:        bool,
+	// TODO: unload on exit
+	image_texture:     rl.Texture2D,
 	show_hidden_files: bool,
 	dirs:              [PanelSide]DirectoryEntry,
 	selected_file:     SelectedFile,
@@ -188,6 +192,8 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 
 	init_palette()
 
+	g.state.show_hidden_files = def_bool(cfg.state.image_mode, false)
+	// g.state.image_texture = {}
 	g.state.show_hidden_files = def_bool(cfg.state.show_hidden_files, false)
 
 	g.state.selected_file = cfg.state.selected_file
@@ -241,6 +247,7 @@ app_config_destroy :: proc() {
 destroy_state :: proc(state: ^AppState) {
 	destroy_directory(&state.dirs[.Left])
 	destroy_directory(&state.dirs[.Right])
+	// TODO: unload texture
 }
 
 destroy_directory :: proc(dir_entry: ^DirectoryEntry) {

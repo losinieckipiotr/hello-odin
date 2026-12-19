@@ -81,21 +81,132 @@ render :: proc() {
 		}
 	}
 
-	if rl.IsKeyPressed(rl.KeyboardKey.SPACE) {
-		unload_texture()
-	}
-
 	render_fps_in_window_title()
 	render_background()
 
-	if !rl.IsTextureValid(global_texture) {
+	image_mode := global_app_config.state.image_mode
+	window_width := global_app_config.window_width
+	window_height := global_app_config.window_height
+	padding := global_app_config.padding
+
+	render_mode: if image_mode {
+		if rl.IsKeyPressed(rl.KeyboardKey.ENTER) {
+			unload_texture()
+			break render_mode
+		} else if rl.IsKeyPressed(rl.KeyboardKey.RIGHT) || rl.IsKeyPressed(rl.KeyboardKey.DOWN) {
+			log.debug("open next image")
+
+			// TODO: global
+			selected_file := global_app_config.state.selected_file
+			dir_entry := global_app_config.state.dirs[selected_file.side]
+			selected_index := &global_app_config.state.selected_file.index
+
+			next_index := uint(selected_file.index) + 1
+			if next_index < len(dir_entry.files) {
+				selected_index^ = auto_cast next_index
+
+				file := dir_entry.files[next_index]
+				if !file.is_file {
+					// TODO: implement proper seraching for the next file to open
+					log.error("not implemented")
+					os.exit(1)
+				}
+
+				skip_frame := open_dir_or_file(file, &dir_entry, nil)
+				if skip_frame {
+					break render_mode
+				}
+			}
+
+		} else if rl.IsKeyPressed(rl.KeyboardKey.LEFT) || rl.IsKeyPressed((rl.KeyboardKey.UP)) {
+			log.debug("open prev image")
+
+			// TODO: global
+			selected_file := global_app_config.state.selected_file
+			dir_entry := global_app_config.state.dirs[selected_file.side]
+			selected_index := &global_app_config.state.selected_file.index
+
+			prev_index := uint(selected_file.index) - 1
+			if prev_index < len(dir_entry.files) {
+				selected_index^ = auto_cast prev_index
+
+				file := dir_entry.files[prev_index]
+				if !file.is_file {
+					// TODO: implement proper seraching for the next file to open
+					unload_texture()
+					break render_mode
+				}
+
+				skip_frame := open_dir_or_file(file, &dir_entry, nil)
+				if skip_frame {
+					break render_mode
+				}
+			}
+		}
+
+		render_image(window_width, window_height)
+	} else {
 		left_dir := &global_app_config.state.dirs[.Left]
 		right_dir := &global_app_config.state.dirs[.Right]
 
-		window_width := global_app_config.window_width
-		window_height := global_app_config.window_height
-		padding := global_app_config.padding
+		render_panels(window_width, window_height, padding, left_dir, right_dir)
+	}
 
+	return
+
+	/* procedures ***************************************************************/
+	render_fps_in_window_title :: proc() {
+		fps := rl.GetFPS()
+		frame_time_ms := rl.GetFrameTime() * 1000
+
+		window_title := strings.clone_to_cstring(
+			global_app_config.window_title,
+			context.temp_allocator,
+		)
+
+		fpsText := rl.TextFormat("%s - FPS: %d - %.2f ms", window_title, fps, frame_time_ms)
+
+		rl.SetWindowTitle(fpsText)
+	}
+
+	render_background :: proc() {
+		rl.ClearBackground(global_palette.background)
+	}
+
+	render_image :: proc(window_width, window_height: i32) {
+		image_texture := global_app_config.state.image_texture
+		texture_width := image_texture.width
+		texture_height := image_texture.height
+
+		scale: f32
+		if (window_height < window_width) {
+			scale = f32(window_height) / f32(texture_height)
+		} else {
+			scale = f32(window_width) / f32(texture_width)
+		}
+
+		texture_x: f32 = 0
+		texture_y: f32 = 0
+
+		scaled_texture_w := f32(texture_width) * scale
+
+		if f32(window_width) > scaled_texture_w {
+			texture_x = f32(window_width / 2) - f32(scaled_texture_w / 2)
+		}
+
+		scaled_texture_h := f32(texture_height) * scale
+
+		if f32(window_height) > scaled_texture_h {
+			texture_y = f32(window_height / 2) - f32(scaled_texture_h / 2)
+		}
+
+		rl.DrawTextureEx(image_texture, {texture_x, texture_y}, 0, scale, {255, 255, 255, 255})
+	}
+
+	render_panels :: proc(
+		window_width, window_height, padding: i32,
+		left_dir, right_dir: ^DirectoryEntry,
+	) {
 		get_panel_layout :: proc(
 			window_width, window_height, padding: i32,
 		) -> (
@@ -157,76 +268,8 @@ render :: proc() {
 			divider.panel_height,
 			global_palette.border_color,
 		)
-	}
 
-	render_border()
-
-	return
-
-	/* procedures ***************************************************************/
-
-	PanelId :: distinct int
-
-	render_panel_start :: proc(x: int, y: int, width: int, height: int, scroll: bool) -> PanelId {
-		return 1
-	}
-
-	render_panel_end :: proc(panel_id: int) {
-	}
-
-	render_fps_in_window_title :: proc() {
-		fps := rl.GetFPS()
-		frame_time_ms := rl.GetFrameTime() * 1000
-
-		window_title := strings.clone_to_cstring(
-			global_app_config.window_title,
-			context.temp_allocator,
-		)
-
-		fpsText := rl.TextFormat("%s - FPS: %d - %.2f ms", window_title, fps, frame_time_ms)
-
-		rl.SetWindowTitle(fpsText)
-	}
-
-	render_background :: proc() {
-		rl.ClearBackground(global_palette.background)
-
-		if rl.IsTextureValid(global_texture) {
-			window_width := global_app_config.window_width
-			window_height := global_app_config.window_height
-			texture_width := global_texture.width
-			texture_height := global_texture.height
-
-			scale: f32
-			if (window_height < window_width) {
-				scale = f32(window_height) / f32(texture_height)
-			} else {
-				scale = f32(window_width) / f32(texture_width)
-			}
-
-			texture_x: f32 = 0
-			texture_y: f32 = 0
-
-			scaled_texture_w := f32(texture_width) * scale
-
-			if f32(window_width) > scaled_texture_w {
-				texture_x = f32(window_width / 2) - f32(scaled_texture_w / 2)
-			}
-
-			scaled_texture_h := f32(texture_height) * scale
-
-			if f32(window_height) > scaled_texture_h {
-				texture_y = f32(window_height / 2) - f32(scaled_texture_h / 2)
-			}
-
-			rl.DrawTextureEx(
-				global_texture,
-				{texture_x, texture_y},
-				0,
-				scale,
-				{255, 255, 255, 255},
-			)
-		}
+		render_border()
 	}
 
 	render_border :: proc() {

@@ -9,18 +9,21 @@ import rl "vendor:raylib"
 // import "core:c"
 // import stbi "vendor:stb/image"
 
-// TODO: no unloading on exit
-global_texture: rl.Texture2D
-
 load_png :: proc(path: string) {
 	log.debugf("loading png: %v", path)
 
-	path_c_temp := strings.clone_to_cstring(path, context.temp_allocator)
-	global_texture = rl.LoadTexture(path_c_temp)
+	// TODO: global
+	image_texture := &global_app_config.state.image_texture
+	image_mode := &global_app_config.state.image_mode
 
-	if rl.IsTextureValid(global_texture) {
+	path_c_temp := strings.clone_to_cstring(path, context.temp_allocator)
+	// TODO: not checking if image_texture is already loaded
+	image_texture^ = rl.LoadTexture(path_c_temp)
+
+	if rl.IsTextureValid(image_texture^) {
 		log.debug("texture is valid")
-		rl.SetTextureFilter(global_texture, .BILINEAR)
+		rl.SetTextureFilter(image_texture^, .BILINEAR)
+		image_mode^ = true
 	} else {
 		log.error("texture is invalid")
 	}
@@ -76,11 +79,17 @@ load_jpeg :: proc(path: string) {
 		mipmaps = 1,
 		format  = format,
 	}
-	global_texture = rl.LoadTextureFromImage(image)
 
-	if rl.IsTextureValid(global_texture) {
+	// TODO: global
+	image_texture := &global_app_config.state.image_texture
+	image_mode := &global_app_config.state.image_mode
+
+	image_texture^ = rl.LoadTextureFromImage(image)
+
+	if rl.IsTextureValid(image_texture^) {
 		log.debug("texture is valid")
-		rl.SetTextureFilter(global_texture, .BILINEAR)
+		rl.SetTextureFilter(image_texture^, .BILINEAR)
+		image_mode^ = true
 	} else {
 		log.error("texture is invalid")
 	}
@@ -117,10 +126,15 @@ load_jpeg :: proc(path: string) {
 // }
 
 unload_texture :: proc() {
-	if rl.IsTextureValid(global_texture) {
-		log.debug("unloading texture")
-		rl.UnloadTexture(global_texture)
+	// TODO: global
+	image_texture := &global_app_config.state.image_texture
+	image_mode := &global_app_config.state.image_mode
 
-		global_texture = {}
+	if rl.IsTextureValid(image_texture^) {
+		log.debug("unloading texture")
+		rl.UnloadTexture(image_texture^)
+
+		image_texture^ = {}
+		image_mode^ = false
 	}
 }
