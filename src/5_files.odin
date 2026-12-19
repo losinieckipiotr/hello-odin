@@ -4,6 +4,7 @@ import "core:c/libc"
 import "core:fmt"
 import "core:log"
 import "core:os"
+import "core:path/filepath"
 import "core:slice"
 import "core:strings"
 
@@ -115,6 +116,21 @@ open_dir_or_file :: proc(entry: FileEntry, dir_entry: ^DirectoryEntry, panel: ^P
 
 	if entry.is_file {
 		// TODO: open task on separate thread
+		ext := filepath.ext(entry.name)
+		log.debugf("file ext: %v", ext)
+
+		if ext == ".png" {
+			load_png(path_to_open_temp)
+
+			return false
+		}
+
+		if ext == ".jpg" || ext == ".jpeg" {
+			load_jpeg(path_to_open_temp)
+
+			return false
+		}
+
 		cmd := fmt.tprintf("open \"%v\"", path_to_open_temp)
 		cmd_c_temp := strings.clone_to_cstring(cmd, context.temp_allocator)
 

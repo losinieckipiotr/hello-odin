@@ -1,14 +1,94 @@
 package hello
-// import rl "vendor:raylib"
 
-when IMAGE_POC {
-	load_image :: proc() {
+import image "core:image"
+import "core:image/jpeg"
+import "core:log"
+import "core:slice"
+import "core:strings"
+import rl "vendor:raylib"
 
-		log.debugf("loading texture from file")
+// TODO: no unloading on exit
+global_texture: rl.Texture2D
 
-		// global_test_texture = rl.LoadTexture("resources/test_images/testcard.png")
-		global_test_texture = rl.LoadTexture("resources/test_images/boots_PNG7802.png")
+load_png :: proc(path: string) {
+	log.debugf("loading png: %v", path)
 
-		rl.SetTextureFilter(global_test_texture, .BILINEAR)
+	path_c_temp := strings.clone_to_cstring(path, context.temp_allocator)
+	global_texture = rl.LoadTexture(path_c_temp)
+
+	if rl.IsTextureValid(global_texture) {
+		log.debug("texture is valid")
+		rl.SetTextureFilter(global_texture, .BILINEAR)
+	} else {
+		log.error("texture is invalid")
+	}
+}
+
+load_jpeg :: proc(path: string) {
+	log.debugf("loading jpeg: %v", path)
+
+	decoded, err := jpeg.load_from_file(path)
+	if err != nil {
+		log.errorf("failed to decode jpeg %v: %v", path, err)
+		return
+	}
+	defer jpeg.destroy(decoded)
+
+	format: rl.PixelFormat
+	switch decoded.channels {
+	case 1:
+		format = .UNCOMPRESSED_GRAYSCALE
+	case 2:
+		format = .UNCOMPRESSED_GRAY_ALPHA
+	case 3:
+		format = .UNCOMPRESSED_R8G8B8
+	case 4:
+		format = .UNCOMPRESSED_R8G8B8A8
+	case:
+		log.errorf("unsupported jpeg channel count: %v", decoded.channels)
+		return
+	}
+
+	pixels := decoded.pixels[:]
+	converted: []byte
+	defer delete(converted)
+
+	if decoded.depth == 16 {
+		samples := slice.reinterpret([]u16, pixels)
+		converted = make([]byte, len(samples))
+
+		for sample, i in samples {
+			converted[i] = u8(sample >> 8)
+		}
+
+		pixels = converted
+	} else if decoded.depth != 8 {
+		log.errorf("unsupported jpeg bit depth: %v", decoded.depth)
+		return
+	}
+
+	image := rl.Image {
+		data    = raw_data(pixels),
+		width   = i32(decoded.width),
+		height  = i32(decoded.height),
+		mipmaps = 1,
+		format  = format,
+	}
+	global_texture = rl.LoadTextureFromImage(image)
+
+	if rl.IsTextureValid(global_texture) {
+		log.debug("texture is valid")
+		rl.SetTextureFilter(global_texture, .BILINEAR)
+	} else {
+		log.error("texture is invalid")
+	}
+}
+
+unload_texture :: proc() {
+	if rl.IsTextureValid(global_texture) {
+		log.debug("unloading texture")
+		rl.UnloadTexture(global_texture)
+
+		global_texture = {}
 	}
 }

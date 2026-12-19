@@ -15,12 +15,11 @@ import rl "vendor:raylib"
 
 // DEBUGGER :: true // TODO: start debugger from src
 TRACK_MEMORY :: true
-IMAGE_POC :: false
 
 LOG_LEVEL_RELEASE :: runtime.Logger_Level.Error
 LOG_LEVEL_DEBUG :: runtime.Logger_Level.Debug
 LOG_LEVEL_RAYLIB_RELEASE :: rl.TraceLogLevel.NONE
-LOG_LEVEL_RAYLIB_DEBUG :: rl.TraceLogLevel.WARNING
+LOG_LEVEL_RAYLIB_DEBUG :: rl.TraceLogLevel.ALL
 /******************************************************************************/
 
 /* GLOBAL STATE ***************************************************************/
@@ -29,10 +28,6 @@ global_font: Maybe(rl.Font)
 global_watch_source_files := false
 global_exit_code: int = 0
 global_scroll_mouse_wheel_accumulator: f64 = 0.0
-
-when IMAGE_POC {
-	global_test_texture: rl.Texture2D
-}
 /******************************************************************************/
 
 main :: proc() {
@@ -145,12 +140,6 @@ _main :: proc() {
 		if global_font != nil {
 			rl.UnloadFont(global_font.?)
 		}
-	}
-	/****************************************************************************/
-
-	/* load image ***************************************************************/
-	when IMAGE_POC {
-		load_image()
 	}
 	/****************************************************************************/
 

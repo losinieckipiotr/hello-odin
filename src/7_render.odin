@@ -81,10 +81,14 @@ render :: proc() {
 		}
 	}
 
+	if rl.IsKeyPressed(rl.KeyboardKey.SPACE) {
+		unload_texture()
+	}
+
 	render_fps_in_window_title()
 	render_background()
 
-	when !IMAGE_POC {
+	if !rl.IsTextureValid(global_texture) {
 		left_dir := &global_app_config.state.dirs[.Left]
 		right_dir := &global_app_config.state.dirs[.Right]
 
@@ -187,52 +191,43 @@ render :: proc() {
 	render_background :: proc() {
 		rl.ClearBackground(global_palette.background)
 
-		when !IMAGE_POC {
-			return
+		if rl.IsTextureValid(global_texture) {
+			window_width := global_app_config.window_width
+			window_height := global_app_config.window_height
+			texture_width := global_texture.width
+			texture_height := global_texture.height
 
-		} else {
-			render_test_texture()
-			return
-
-			render_test_texture :: proc() {
-				window_width := global_app_config.window_width
-				window_height := global_app_config.window_height
-				texture_width := global_test_texture.width
-				texture_height := global_test_texture.height
-
-				scale: f32
-				if (window_height < window_width) {
-					scale = f32(window_height) / f32(texture_height)
-				} else {
-					scale = f32(window_width) / f32(texture_width)
-				}
-
-				texture_x: f32 = 0
-				texture_y: f32 = 0
-
-				scaled_texture_w := f32(texture_width) * scale
-
-				if f32(window_width) > scaled_texture_w {
-					texture_x = f32(window_width / 2) - f32(scaled_texture_w / 2)
-				}
-
-				scaled_texture_h := f32(texture_height) * scale
-
-				if f32(window_height) > scaled_texture_h {
-					texture_y = f32(window_height / 2) - f32(scaled_texture_h / 2)
-				}
-
-				rl.DrawTextureEx(
-					global_test_texture,
-					{texture_x, texture_y},
-					0,
-					scale,
-					{255, 255, 255, 255},
-				)
+			scale: f32
+			if (window_height < window_width) {
+				scale = f32(window_height) / f32(texture_height)
+			} else {
+				scale = f32(window_width) / f32(texture_width)
 			}
+
+			texture_x: f32 = 0
+			texture_y: f32 = 0
+
+			scaled_texture_w := f32(texture_width) * scale
+
+			if f32(window_width) > scaled_texture_w {
+				texture_x = f32(window_width / 2) - f32(scaled_texture_w / 2)
+			}
+
+			scaled_texture_h := f32(texture_height) * scale
+
+			if f32(window_height) > scaled_texture_h {
+				texture_y = f32(window_height / 2) - f32(scaled_texture_h / 2)
+			}
+
+			rl.DrawTextureEx(
+				global_texture,
+				{texture_x, texture_y},
+				0,
+				scale,
+				{255, 255, 255, 255},
+			)
 		}
 	}
-
 
 	render_border :: proc() {
 		window_width := global_app_config.window_width
