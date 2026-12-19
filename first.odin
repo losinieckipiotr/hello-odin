@@ -21,15 +21,17 @@ APP_BIN_NAME :: "hello"
 CLEAN_BUILD_DIR :: true
 
 CliOptions :: struct {
-	help:  bool,
-	watch: bool,
-	build: bool,
+	help:    bool,
+	watch:   bool,
+	build:   bool,
+	release: bool,
 }
 
 cli_options: CliOptions = {
-	help  = false,
-	watch = false,
-	build = false,
+	help    = false,
+	watch   = false,
+	build   = false,
+	release = false,
 }
 
 main :: proc() {
@@ -84,7 +86,7 @@ main :: proc() {
 			)
 			fmt.println()
 			fmt.println(
-				"Running this program without arguments automatically rebuilds this meta program and the project. Then runs main application.",
+				"Running this program without arguments automatically rebuilds this meta program and the project, then runs main application.",
 			)
 			fmt.println()
 			fmt.println("Options:")
@@ -100,8 +102,11 @@ main :: proc() {
 				"    -b, build  -build  --build",
 				"    Only build applications without running. Default: false",
 			)
+			fmt.println(
+				"    -r, release  -release  --release",
+				"    Build application in release mode with all optimizations. Default: false",
+			)
 			// TODO: clean
-			// TODO: release
 		}
 
 		args_length := len(os.args)
@@ -128,6 +133,12 @@ main :: proc() {
 		if option == "-b" || option == "build" || option == "-build" || option == "--build" {
 			log.debug("build mode enabled")
 			cli_options.build = true
+			return
+		}
+
+		if option == "-r" || option == "release" || option == "-release" || option == "--release" {
+			log.debug("release mode enabled")
+			cli_options.release = true
 			return
 		}
 
@@ -404,10 +415,28 @@ main :: proc() {
 	}
 
 	build_application :: proc(build_dir: string) -> i32 {
+		compiler_bin := "odin"
+		build_cmd := "build"
+
 		out_arg := strings.concatenate({"-out:", BUILD_DIR_NAME, "/", APP_BIN_NAME})
 		src_arg := strings.concatenate({"./", SOURCE_FILES_DIR_NAME})
+
 		// TODO: doc all options and flags
-		status, _ := run_cmd({"odin", "build", src_arg, "-debug", out_arg, "-vet"})
+		status: Maybe(i32) = nil
+		if cli_options.release {
+			// TODO: lto?
+			optimization := "-o:speed"
+			cmd_status, _ := run_cmd({compiler_bin, build_cmd, src_arg, optimization, out_arg})
+			status = cmd_status
+		} else {
+			debug_symbols := "-debug"
+			extra_checks := "-vet"
+			cmd_status, _ := run_cmd(
+				{compiler_bin, build_cmd, src_arg, debug_symbols, out_arg, extra_checks},
+			)
+			status = cmd_status
+		}
+
 		if status == nil {
 			log.error("run_cmd should always return status when waiting")
 			os.exit(1)

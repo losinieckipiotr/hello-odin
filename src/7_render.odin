@@ -112,6 +112,7 @@ render :: proc() {
 					os.exit(1)
 				}
 
+				unload_texture()
 				skip_frame := open_dir_or_file(file, &dir_entry, nil)
 				if skip_frame {
 					break render_mode
@@ -137,6 +138,7 @@ render :: proc() {
 					break render_mode
 				}
 
+				unload_texture()
 				skip_frame := open_dir_or_file(file, &dir_entry, nil)
 				if skip_frame {
 					break render_mode

@@ -7,7 +7,8 @@ import rl "vendor:raylib"
 import stbsp "vendor:stb/sprintf"
 
 LOG_LEVEL :: LOG_LEVEL_RELEASE when ODIN_OPTIMIZATION_MODE == .Speed else LOG_LEVEL_DEBUG
-RAYLIB_LOG_LEVEL :: .NONE when ODIN_OPTIMIZATION_MODE == .Speed else rl.TraceLogLevel.WARNING
+RAYLIB_LOG_LEVEL ::
+	rl.TraceLogLevel.NONE when ODIN_OPTIMIZATION_MODE == .Speed else rl.TraceLogLevel.WARNING
 
 init_raylib_window :: proc() {
 	// Raylib setup and opening window
