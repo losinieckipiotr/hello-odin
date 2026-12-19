@@ -127,6 +127,7 @@ open_dir_or_file :: proc(entry: FileEntry, dir_entry: ^DirectoryEntry, panel: ^P
 
 		if ext == ".jpg" || ext == ".jpeg" {
 			load_jpeg(path_to_open_temp)
+			// load_jpeg_stb_image(path_to_open_temp)
 
 			return false
 		}

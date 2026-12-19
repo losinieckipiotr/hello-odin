@@ -1,11 +1,13 @@
 package hello
 
-import image "core:image"
+
 import "core:image/jpeg"
 import "core:log"
 import "core:slice"
 import "core:strings"
 import rl "vendor:raylib"
+// import "core:c"
+// import stbi "vendor:stb/image"
 
 // TODO: no unloading on exit
 global_texture: rl.Texture2D
@@ -83,6 +85,36 @@ load_jpeg :: proc(path: string) {
 		log.error("texture is invalid")
 	}
 }
+
+// Example: requires shared raylib to avoid duplicate stb_image symbols.
+// load_jpeg_stb_image :: proc(path: string) {
+// 	log.debugf("loading jpeg with stb_image: %v", path)
+
+// 	path_c_temp := strings.clone_to_cstring(path, context.temp_allocator)
+// 	width, height, channels: c.int
+// 	pixels := stbi.load(path_c_temp, &width, &height, &channels, 4)
+// 	if pixels == nil {
+// 		log.errorf("failed to decode jpeg %v: %v", path, stbi.failure_reason())
+// 		return
+// 	}
+// 	defer stbi.image_free(pixels)
+
+// 	image := rl.Image {
+// 		data    = pixels,
+// 		width   = width,
+// 		height  = height,
+// 		mipmaps = 1,
+// 		format  = .UNCOMPRESSED_R8G8B8A8,
+// 	}
+// 	global_texture = rl.LoadTextureFromImage(image)
+
+// 	if rl.IsTextureValid(global_texture) {
+// 		log.debug("texture is valid")
+// 		rl.SetTextureFilter(global_texture, .BILINEAR)
+// 	} else {
+// 		log.error("texture is invalid")
+// 	}
+// }
 
 unload_texture :: proc() {
 	if rl.IsTextureValid(global_texture) {
