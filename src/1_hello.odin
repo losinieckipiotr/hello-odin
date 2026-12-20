@@ -178,7 +178,7 @@ handle_worker :: proc(worker: ^Worker) {
 		log.debugf("Recived LoadJpegResult %v", v)
 		// TODO: optimize?
 		unload_texture()
-		load_texture_from_image(v.image)
+		load_texture_from_jpeg(v.jpeg_image)
 	}
 }
 

@@ -8,7 +8,6 @@ import "core:os"
 import "core:strings"
 import "core:sync/chan"
 import "core:thread"
-import rl "vendor:raylib"
 
 CHANNELS_LEN :: 10
 
@@ -30,7 +29,7 @@ LoadJpegTaskData :: struct {
 }
 
 LoadJpegResult :: struct {
-	image: rl.Image,
+	jpeg_image: JpegImage,
 }
 
 Worker :: struct {

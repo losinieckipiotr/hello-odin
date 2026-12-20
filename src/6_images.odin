@@ -6,8 +6,11 @@ import "core:log"
 import "core:slice"
 import "core:strings"
 import rl "vendor:raylib"
-// import "core:c"
-// import stbi "vendor:stb/image"
+
+JpegImage :: struct {
+	data:  ^jpeg.Image,
+	image: rl.Image,
+}
 
 // TODO: migrate to worker
 load_png :: proc(path: string) {
@@ -30,12 +33,13 @@ load_png :: proc(path: string) {
 	}
 }
 
-load_texture_from_image :: proc(image: rl.Image) {
+load_texture_from_jpeg :: proc(jpeg_image: JpegImage) {
 	// TODO: global
 	image_texture := &global_app_config.state.image_texture
 	image_mode := &global_app_config.state.image_mode
 
-	image_texture^ = rl.LoadTextureFromImage(image)
+	image_texture^ = rl.LoadTextureFromImage(jpeg_image.image)
+	defer jpeg.destroy(jpeg_image.data)
 
 	if rl.IsTextureValid(image_texture^) {
 		log.debug("texture is valid")
@@ -47,16 +51,18 @@ load_texture_from_image :: proc(image: rl.Image) {
 	}
 }
 
-load_jpeg_2 :: proc(path: string) -> (rl.Image, bool) {
+// TODO: rename
+// call jpeg.destroy on data pointer to free memory
+load_jpeg_2 :: proc(path: string) -> (JpegImage, bool) {
 	log.debugf("loading jpeg: %v", path)
-	result := rl.Image{}
+	result := JpegImage{}
 
 	decoded, err := jpeg.load_from_file(path)
+	result.data = decoded
 	if err != nil {
 		log.errorf("failed to decode jpeg %v: %v", path, err)
 		return result, false
 	}
-	defer jpeg.destroy(decoded)
 
 	format: rl.PixelFormat
 	switch decoded.channels {
@@ -91,7 +97,7 @@ load_jpeg_2 :: proc(path: string) -> (rl.Image, bool) {
 		return result, false
 	}
 
-	result = rl.Image {
+	result.image = rl.Image {
 		data    = raw_data(pixels),
 		width   = i32(decoded.width),
 		height  = i32(decoded.height),
