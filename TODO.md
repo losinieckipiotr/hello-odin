@@ -10,3 +10,4 @@
 - [ ] build also first into build folder then move executable to root dir
 - [ ] release build
 - [ ] fix scroll position after opening folders
+- [ ] bug - czasami jak za szybko zmienia się zdjęcia to renderuje się biały ekran

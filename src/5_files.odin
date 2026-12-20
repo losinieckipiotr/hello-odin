@@ -103,8 +103,8 @@ move_files :: proc(src: [dynamic]FileEntry, dest: ^[dynamic]FileEntry) {
 	dest^ = src
 }
 
-// returns after opening new dir, we must skip frame because memory for old
-// files is invalid
+// returns true after opening new dir then we must skip frame because memory
+// for old files is invalid
 @(require_results)
 open_dir_or_file :: proc(
 	entry: FileEntry,
@@ -130,8 +130,9 @@ open_dir_or_file :: proc(
 		}
 
 		if ext == ".jpg" || ext == ".jpeg" {
-			load_jpeg(path_to_open_temp)
+			// load_jpeg(path_to_open_temp)
 			// load_jpeg_stb_image(path_to_open_temp)
+			worker_push_load_jpeg(&global_worker, path_to_open_temp)
 
 			return false
 		}

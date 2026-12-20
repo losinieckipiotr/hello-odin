@@ -112,7 +112,6 @@ render :: proc() {
 					os.exit(1)
 				}
 
-				unload_texture()
 				skip_frame := open_dir_or_file(file, &dir_entry, nil)
 				if skip_frame {
 					break render_mode
@@ -138,7 +137,6 @@ render :: proc() {
 					break render_mode
 				}
 
-				unload_texture()
 				skip_frame := open_dir_or_file(file, &dir_entry, nil)
 				if skip_frame {
 					break render_mode
@@ -179,6 +177,11 @@ render :: proc() {
 		image_texture := global_app_config.state.image_texture
 		texture_width := image_texture.width
 		texture_height := image_texture.height
+
+		if !rl.IsTextureValid(image_texture) {
+			log.error("current image_texture is invalid!")
+			os.exit(1)
+		}
 
 		scale: f32
 		if (window_height < window_width) {

@@ -28,6 +28,7 @@ global_font: Maybe(rl.Font)
 global_watch_source_files := false
 global_exit_code: int = 0
 global_scroll_mouse_wheel_accumulator: f64 = 0.0
+global_worker := Worker{}
 /******************************************************************************/
 
 main :: proc() {
@@ -80,11 +81,10 @@ _main :: proc() {
 	/****************************************************************************/
 
 	/* workers ******************************************************************/
-	worker, task_channel, result_channel := start_worker()
+	global_worker = start_worker()
 	defer {
-		destroy_worker(worker, task_channel, result_channel)
+		destroy_worker(&global_worker)
 	}
-	wait_for_worker(worker, task_channel, result_channel)
 	/****************************************************************************/
 
 	/* raylib *******************************************************************/
@@ -151,18 +151,7 @@ _main :: proc() {
 
 	/* main loop ****************************************************************/
 	for !rl.WindowShouldClose() {
-		/* event loop *************************************************************/
-		// TODO: for now I don't need event loop
-		// Note that it is probably not good to run your event loop bound by the
-		// frame rate. There is this cool story about GTA5, which does this, and
-		// people had to develop a mod that turned off vsync during loading screens
-		// (causing much more fps) which would speed up the event loop and make the
-		// loading screen go by much faster.
-		// if err := nbio.tick(timeout = 0); err != nil {
-		// 	log.errorf("nbio.tick error: %v", err)
-		// }
-		/**************************************************************************/
-
+		handle_worker(&global_worker)
 		handle_config_events(&watcher_config_file)
 		handle_window_position()
 		handle_resize()
@@ -175,6 +164,23 @@ _main :: proc() {
 	/****************************************************************************/
 }
 
+handle_worker :: proc(worker: ^Worker) {
+	// TODO: dry queue
+	// results := [dynamic]Task_Result{}
+
+	result, ok := worker_get_result(worker)
+	if !ok {
+		return
+	}
+
+	switch v in result {
+	case LoadJpegResult:
+		log.debugf("Recived LoadJpegResult %v", v)
+		// TODO: optimize?
+		unload_texture()
+		load_texture_from_image(v.image)
+	}
+}
 
 handle_config_events :: proc(watcher: ^fsw.Watcher_File) {
 	events := fsw.get_events(watcher, context.temp_allocator)

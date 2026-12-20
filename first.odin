@@ -116,6 +116,7 @@ main :: proc() {
 			return
 		}
 
+		// TODO: fix parsing multiple options
 		option := os.args[1]
 
 		if option == "-h" || option == "help" || option == "-help" || option == "--help" {

@@ -9,6 +9,7 @@ import rl "vendor:raylib"
 // import "core:c"
 // import stbi "vendor:stb/image"
 
+// TODO: migrate to worker
 load_png :: proc(path: string) {
 	log.debugf("loading png: %v", path)
 
@@ -29,13 +30,31 @@ load_png :: proc(path: string) {
 	}
 }
 
-load_jpeg :: proc(path: string) {
+load_texture_from_image :: proc(image: rl.Image) {
+	// TODO: global
+	image_texture := &global_app_config.state.image_texture
+	image_mode := &global_app_config.state.image_mode
+
+	image_texture^ = rl.LoadTextureFromImage(image)
+
+	if rl.IsTextureValid(image_texture^) {
+		log.debug("texture is valid")
+		// TODO: should be changed on some key
+		rl.SetTextureFilter(image_texture^, .BILINEAR)
+		image_mode^ = true
+	} else {
+		log.error("texture is invalid")
+	}
+}
+
+load_jpeg_2 :: proc(path: string) -> (rl.Image, bool) {
 	log.debugf("loading jpeg: %v", path)
+	result := rl.Image{}
 
 	decoded, err := jpeg.load_from_file(path)
 	if err != nil {
 		log.errorf("failed to decode jpeg %v: %v", path, err)
-		return
+		return result, false
 	}
 	defer jpeg.destroy(decoded)
 
@@ -51,7 +70,7 @@ load_jpeg :: proc(path: string) {
 		format = .UNCOMPRESSED_R8G8B8A8
 	case:
 		log.errorf("unsupported jpeg channel count: %v", decoded.channels)
-		return
+		return result, false
 	}
 
 	pixels := decoded.pixels[:]
@@ -69,10 +88,10 @@ load_jpeg :: proc(path: string) {
 		pixels = converted
 	} else if decoded.depth != 8 {
 		log.errorf("unsupported jpeg bit depth: %v", decoded.depth)
-		return
+		return result, false
 	}
 
-	image := rl.Image {
+	result = rl.Image {
 		data    = raw_data(pixels),
 		width   = i32(decoded.width),
 		height  = i32(decoded.height),
@@ -80,19 +99,7 @@ load_jpeg :: proc(path: string) {
 		format  = format,
 	}
 
-	// TODO: global
-	image_texture := &global_app_config.state.image_texture
-	image_mode := &global_app_config.state.image_mode
-
-	image_texture^ = rl.LoadTextureFromImage(image)
-
-	if rl.IsTextureValid(image_texture^) {
-		log.debug("texture is valid")
-		rl.SetTextureFilter(image_texture^, .BILINEAR)
-		image_mode^ = true
-	} else {
-		log.error("texture is invalid")
-	}
+	return result, true
 }
 
 // Example: requires shared raylib to avoid duplicate stb_image symbols.
@@ -133,8 +140,8 @@ unload_texture :: proc() {
 	if rl.IsTextureValid(image_texture^) {
 		log.debug("unloading texture")
 		rl.UnloadTexture(image_texture^)
-
-		image_texture^ = {}
-		image_mode^ = false
 	}
+
+	image_texture^ = {}
+	image_mode^ = false
 }
