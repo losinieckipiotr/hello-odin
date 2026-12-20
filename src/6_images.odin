@@ -102,36 +102,6 @@ load_jpeg_2 :: proc(path: string) -> (rl.Image, bool) {
 	return result, true
 }
 
-// Example: requires shared raylib to avoid duplicate stb_image symbols.
-// load_jpeg_stb_image :: proc(path: string) {
-// 	log.debugf("loading jpeg with stb_image: %v", path)
-
-// 	path_c_temp := strings.clone_to_cstring(path, context.temp_allocator)
-// 	width, height, channels: c.int
-// 	pixels := stbi.load(path_c_temp, &width, &height, &channels, 4)
-// 	if pixels == nil {
-// 		log.errorf("failed to decode jpeg %v: %v", path, stbi.failure_reason())
-// 		return
-// 	}
-// 	defer stbi.image_free(pixels)
-
-// 	image := rl.Image {
-// 		data    = pixels,
-// 		width   = width,
-// 		height  = height,
-// 		mipmaps = 1,
-// 		format  = .UNCOMPRESSED_R8G8B8A8,
-// 	}
-// 	global_texture = rl.LoadTextureFromImage(image)
-
-// 	if rl.IsTextureValid(global_texture) {
-// 		log.debug("texture is valid")
-// 		rl.SetTextureFilter(global_texture, .BILINEAR)
-// 	} else {
-// 		log.error("texture is invalid")
-// 	}
-// }
-
 unload_texture :: proc() {
 	// TODO: global
 	image_texture := &global_app_config.state.image_texture
