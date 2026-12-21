@@ -124,14 +124,12 @@ open_dir_or_file :: proc(
 		log.debugf("file ext: %v", ext)
 
 		if ext == ".png" {
-			load_png(path_to_open_temp)
+			worker_push_load_png(&global_worker, path_to_open_temp)
 
 			return false
 		}
 
 		if ext == ".jpg" || ext == ".jpeg" {
-			// load_jpeg(path_to_open_temp)
-			// load_jpeg_stb_image(path_to_open_temp)
 			worker_push_load_jpeg(&global_worker, path_to_open_temp)
 
 			return false

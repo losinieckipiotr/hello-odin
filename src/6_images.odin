@@ -1,12 +1,12 @@
 package hello
 
-
 import "core:image/jpeg"
 import "core:log"
 import "core:mem"
 import "core:slice"
 import "core:strings"
 import rl "vendor:raylib"
+
 JpegImage :: struct {
 	data:      ^jpeg.Image,
 	converted: []byte,
@@ -15,48 +15,27 @@ JpegImage :: struct {
 	allocator: mem.Allocator,
 }
 
-// TODO: migrate to worker
-load_png :: proc(path: string) {
+PngImage :: struct {
+	image: rl.Image,
+}
+
+load_png_from_worker_thread :: proc(path: string) -> (PngImage, bool) {
 	log.debugf("loading png: %v", path)
+	png_image := PngImage{}
 
-	// TODO: global
-	image_texture := &global_app_config.state.image_texture
-	image_mode := &global_app_config.state.image_mode
+	// TODO: use temp allocator and free it at the end of worker loop
+	path_c_temp := strings.clone_to_cstring(path)
+	defer delete(path_c_temp)
 
-	path_c_temp := strings.clone_to_cstring(path, context.temp_allocator)
-	// TODO: not checking if image_texture is already loaded
-	image_texture^ = rl.LoadTexture(path_c_temp)
+	// note: allocated on heap by raylib, to free use rl.UnloadImage
+	png_image.image = rl.LoadImage(path_c_temp)
 
-	if rl.IsTextureValid(image_texture^) {
-		log.debug("texture is valid")
-		rl.SetTextureFilter(image_texture^, .BILINEAR)
-		image_mode^ = true
-	} else {
-		log.error("texture is invalid")
+	// TODO: check if image is valid?
+	if !rl.IsImageValid(png_image.image) {
+		return png_image, false
 	}
-}
 
-load_texture_from_jpeg :: proc(jpeg_image: JpegImage) {
-	// TODO: global
-	image_texture := &global_app_config.state.image_texture
-	image_mode := &global_app_config.state.image_mode
-
-	image_texture^ = rl.LoadTextureFromImage(jpeg_image.image)
-	defer destroy_jpeg_image(jpeg_image)
-
-	if rl.IsTextureValid(image_texture^) {
-		log.debug("texture is valid")
-		// TODO: should be changed on some key
-		rl.SetTextureFilter(image_texture^, .BILINEAR)
-		image_mode^ = true
-	} else {
-		log.error("texture is invalid")
-	}
-}
-
-destroy_jpeg_image :: proc(jpeg_image: JpegImage) {
-	jpeg.destroy(jpeg_image.data)
-	delete(jpeg_image.converted, jpeg_image.allocator)
+	return png_image, true
 }
 
 // call `destroy_jpeg_image` to free memory
@@ -117,16 +96,28 @@ load_jpeg_from_worker_thread :: proc(path: string) -> (JpegImage, bool) {
 	return jpeg_image, true
 }
 
-unload_texture :: proc() {
-	// TODO: global - move to config
-	image_texture := &global_app_config.state.image_texture
-	image_mode := &global_app_config.state.image_mode
+destroy_jpeg_image :: proc(jpeg_image: JpegImage) {
+	jpeg.destroy(jpeg_image.data)
+	delete(jpeg_image.converted, jpeg_image.allocator)
+}
 
-	if rl.IsTextureValid(image_texture^) {
-		log.debug("unloading texture")
-		rl.UnloadTexture(image_texture^)
+destory_png_image :: proc(png_image: PngImage) {
+	rl.UnloadImage(png_image.image)
+}
+
+load_texture_from_image :: proc(image: rl.Image) {
+	// TODO: global
+	image_texture_ptr := &global_app_config.state.image_texture
+	image_mode_ptr := &global_app_config.state.image_mode
+
+	image_texture_ptr^ = rl.LoadTextureFromImage(image)
+
+	if rl.IsTextureValid(image_texture_ptr^) {
+		log.debug("texture is valid")
+		// TODO: should be changed on some key
+		rl.SetTextureFilter(image_texture_ptr^, .BILINEAR)
+		image_mode_ptr^ = true
+	} else {
+		log.error("texture is invalid")
 	}
-
-	image_texture^ = {}
-	image_mode^ = false
 }

@@ -11,23 +11,39 @@ import "core:thread"
 CHANNELS_LEN :: 10
 
 Task_Data :: union {
-	NoneTaskData,
 	LoadJpegTaskData,
+	LoadPngTaskData,
 }
 
 Task_Result :: union {
 	LoadJpegResult,
+	LoadPngResult,
 }
-
-NoneTaskData :: struct {}
 
 LoadJpegTaskData :: struct {
 	// should be deleted in worker thread
 	path: string,
 }
 
+LoadPngTaskData :: struct {
+	// should be deleted in worker thread
+	path: string,
+}
+
 LoadJpegResult :: struct {
 	jpeg_image: JpegImage,
+}
+
+LoadPngResult :: struct {
+	png_image: PngImage,
+}
+
+destroy_load_jpeg_result :: proc(result: LoadJpegResult) {
+	destroy_jpeg_image(result.jpeg_image)
+}
+
+destroy_load_png_result :: proc(result: LoadPngResult) {
+	destory_png_image(result.png_image)
 }
 
 Worker :: struct {
@@ -56,15 +72,16 @@ worker_fn :: proc(worker: ^Worker) {
 			break
 		}
 
-		opened := true
+		channel_opened := true
 		switch v in data {
-		case NoneTaskData:
-			log.debug("nothing to do")
 		case LoadJpegTaskData:
-			opened = handle_jpeg(v, result_channel)
+			channel_opened = handle_jpeg(v, result_channel)
+		case LoadPngTaskData:
+			log.debug("TODO")
+			channel_opened = handle_png(v, result_channel)
 		}
 
-		if !opened {
+		if !channel_opened {
 			break
 		}
 	}
@@ -83,6 +100,34 @@ worker_fn :: proc(worker: ^Worker) {
 		defer delete(data.path)
 
 		image, ok := load_jpeg_from_worker_thread(data.path)
+		if !ok {
+			// TODO: send failure?
+			// assume channel is not closed but do not send result for now
+			return true
+		}
+
+		ok_send := chan.try_send(result_channel, {image})
+		if !ok_send {
+			if chan.is_closed(result_channel) {
+				// TODO: memory leak, destory data we failed to send
+				return false
+			} else {
+				log.errorf("Failed to send result")
+				os.exit(1)
+			}
+		}
+
+		return true
+	}
+
+	handle_png :: proc(
+		data: LoadPngTaskData,
+		result_channel: chan.Chan(Task_Result, .Send),
+	) -> bool {
+		log.debugf("handling png task %v", data.path)
+		defer delete(data.path)
+
+		image, ok := load_png_from_worker_thread(data.path)
 		if !ok {
 			// TODO: send failure?
 			// assume channel is not closed but do not send result for now
@@ -154,13 +199,28 @@ destroy_worker :: proc(worker: ^Worker) {
 }
 
 worker_push_load_jpeg :: proc(worker: ^Worker, path_to_open: string) {
-	log.debug("Sending data to channel")
-
 	task_data := LoadJpegTaskData {
 		// note: use worker allocator to free this memory in worker
 		path = strings.clone(path_to_open, worker.allocator),
 	}
 
+	log.debug("Sending data to channel")
+	success := chan.try_send(worker.task_channel, task_data)
+	if !success {
+		// TODO: just ignore this for now
+		log.warn("failed to send, worker is busy?")
+		// worker does not got it so we need to free this
+		delete(task_data.path, worker.allocator)
+	}
+}
+
+worker_push_load_png :: proc(worker: ^Worker, path_to_open: string) {
+	task_data := LoadPngTaskData {
+		// note: use worker allocator to free this memory in worker
+		path = strings.clone(path_to_open, worker.allocator),
+	}
+
+	log.debug("Sending data to channel")
 	success := chan.try_send(worker.task_channel, task_data)
 	if !success {
 		// TODO: just ignore this for now

@@ -162,12 +162,19 @@ handle_worker :: proc(worker: ^Worker) {
 		return
 	}
 
-	switch v in result {
+	switch value in result {
 	case LoadJpegResult:
-		log.debugf("Recived LoadJpegResult")
+		log.debugf("recived LoadJpegResult")
 		// TODO: optimize?
 		unload_texture()
-		load_texture_from_jpeg(v.jpeg_image)
+		load_texture_from_image(value.jpeg_image.image)
+		destroy_load_jpeg_result(value)
+	case LoadPngResult:
+		log.debugf("recived LoadPngResult")
+		// TODO: optimize?
+		unload_texture()
+		load_texture_from_image(value.png_image.image)
+		destroy_load_png_result(value)
 	}
 }
 

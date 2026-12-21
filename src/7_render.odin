@@ -287,3 +287,17 @@ render :: proc() {
 	}
 	/* **************************************************************************/
 }
+
+unload_texture :: proc() {
+	// TODO: global - move to config
+	image_texture := &global_app_config.state.image_texture
+	image_mode := &global_app_config.state.image_mode
+
+	if rl.IsTextureValid(image_texture^) {
+		log.debug("unloading texture")
+		rl.UnloadTexture(image_texture^)
+	}
+
+	image_texture^ = {}
+	image_mode^ = false
+}
