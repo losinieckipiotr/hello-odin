@@ -81,10 +81,8 @@ _main :: proc() {
 	/****************************************************************************/
 
 	/* workers ******************************************************************/
-	global_worker = start_worker()
-	defer {
-		destroy_worker(&global_worker)
-	}
+	start_worker(&global_worker)
+	defer destroy_worker(&global_worker)
 	/****************************************************************************/
 
 	/* raylib *******************************************************************/
@@ -129,15 +127,6 @@ _main :: proc() {
 	}
 	/****************************************************************************/
 
-	/* event loop ****************************************************************/
-	// TODO: do i need that event loop?
-	// it is not very useful right now
-	// log.debug("init event loop")
-	// err := nbio.acquire_thread_event_loop()
-	// defer nbio.release_thread_event_loop()
-	// assert(err == nil)
-	/****************************************************************************/
-
 	/* font *********************************************************************/
 	log.debug("load font")
 	// font_load_roboto_nb(global_app_config.font_size)
@@ -175,7 +164,7 @@ handle_worker :: proc(worker: ^Worker) {
 
 	switch v in result {
 	case LoadJpegResult:
-		log.debugf("Recived LoadJpegResult %v", v)
+		log.debugf("Recived LoadJpegResult")
 		// TODO: optimize?
 		unload_texture()
 		load_texture_from_jpeg(v.jpeg_image)

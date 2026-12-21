@@ -55,7 +55,6 @@ PanelSide :: enum {
 
 AppState :: struct {
 	image_mode:        bool,
-	// TODO: unload on exit
 	image_texture:     rl.Texture2D,
 	show_hidden_files: bool,
 	dirs:              [PanelSide]DirectoryEntry,
@@ -247,7 +246,8 @@ app_config_destroy :: proc() {
 destroy_state :: proc(state: ^AppState) {
 	destroy_directory(&state.dirs[.Left])
 	destroy_directory(&state.dirs[.Right])
-	// TODO: unload texture
+
+	unload_texture()
 }
 
 destroy_directory :: proc(dir_entry: ^DirectoryEntry) {

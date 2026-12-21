@@ -1,7 +1,6 @@
 package hello
 
 import "base:runtime"
-import "core:fmt"
 import "core:log"
 import "core:mem"
 import "core:os"
@@ -23,9 +22,8 @@ Task_Result :: union {
 NoneTaskData :: struct {}
 
 LoadJpegTaskData :: struct {
-	path:      string,
-	allocator: mem.Allocator,
-	logger:    runtime.Logger,
+	// should be deleted in worker thread
+	path: string,
 }
 
 LoadJpegResult :: struct {
@@ -33,29 +31,35 @@ LoadJpegResult :: struct {
 }
 
 Worker :: struct {
-	worker:         ^thread.Thread,
-	task_channel:   chan.Chan(Task_Data, .Send),
-	result_channel: chan.Chan(Task_Result, .Recv),
+	allocator:      mem.Allocator,
+	track:          mem.Tracking_Allocator,
+	logger:         runtime.Logger,
+	// should not me accessed by worker_fn
+	worker_thread:  ^thread.Thread,
+	task_channel:   chan.Chan(Task_Data, .Both),
+	result_channel: chan.Chan(Task_Result, .Both),
 }
 
-worker_fn :: proc(
-	task_channel: chan.Chan(Task_Data, .Recv),
-	result_channel: chan.Chan(Task_Result, .Send),
-) {
-	// TODO: what allocator is used here
+worker_fn :: proc(worker: ^Worker) {
+	context.allocator = worker.allocator
+	context.logger = worker.logger
+
+	log.debug("worker start")
+
+	task_channel := chan.as_recv(worker.task_channel)
+	result_channel := chan.as_send(worker.result_channel)
+
 	for {
 		data, recv_opened := chan.recv(task_channel)
 		if !recv_opened {
-			// TODO: use logger
-			fmt.printfln("task_channel closed")
+			log.debug("task_channel closed")
 			break
 		}
 
 		opened := true
 		switch v in data {
 		case NoneTaskData:
-			// TODO
-			fmt.printfln("Nothing to do")
+			log.debug("nothing to do")
 		case LoadJpegTaskData:
 			opened = handle_jpeg(v, result_channel)
 		}
@@ -65,8 +69,7 @@ worker_fn :: proc(
 		}
 	}
 
-	// TODO: use logger
-	fmt.printfln("worker done")
+	log.debug("worker end")
 	return
 
 	// returns channel's "opened" value
@@ -76,13 +79,10 @@ worker_fn :: proc(
 		data: LoadJpegTaskData,
 		result_channel: chan.Chan(Task_Result, .Send),
 	) -> bool {
-		context.allocator = data.allocator
-		context.logger = data.logger
-
 		log.debugf("handling jpeg task %v", data.path)
 		defer delete(data.path)
 
-		image, ok := load_jpeg_2(data.path)
+		image, ok := load_jpeg_from_worker_thread(data.path)
 		if !ok {
 			// TODO: send failure?
 			// assume channel is not closed but do not send result for now
@@ -92,6 +92,7 @@ worker_fn :: proc(
 		ok_send := chan.try_send(result_channel, {image})
 		if !ok_send {
 			if chan.is_closed(result_channel) {
+				// TODO: memory leak, destory data we failed to send
 				return false
 			} else {
 				log.errorf("Failed to send result")
@@ -103,67 +104,69 @@ worker_fn :: proc(
 	}
 }
 
-start_worker :: proc() -> Worker {
-	// TODO: does provided allocator must be thread safe?
+start_worker :: proc(worker: ^Worker) {
 	task_channel, task_channel_err := chan.create(
 		chan.Chan(Task_Data),
 		CHANNELS_LEN,
 		context.allocator,
 	)
 	if task_channel_err != .None {
-		log.errorf("Failed to create channel: %v", task_channel_err)
+		log.errorf("failed to create channel: %v", task_channel_err)
 		os.exit(1)
 	}
 
-	// TODO: does provided allocator must be thread safe?
 	result_channel, result_channel_error := chan.create(
 		chan.Chan(Task_Result),
 		CHANNELS_LEN,
 		context.allocator,
 	)
 	if result_channel_error != .None {
-		log.errorf("Failed to create channel: %v", result_channel_error)
+		log.errorf("failed to create channel: %v", result_channel_error)
 		os.exit(1)
 	}
 
 	log.debug("starting worker")
-	thread := thread.create_and_start_with_poly_data2(
-		chan.as_recv(task_channel),
-		chan.as_send(result_channel),
-		worker_fn,
-	)
 
-	return {thread, chan.as_send(task_channel), chan.as_recv(result_channel)}
+	backing_allocator := runtime.heap_allocator()
+	mem.tracking_allocator_init(&worker.track, backing_allocator)
+	worker.allocator = mem.tracking_allocator(&worker.track)
+
+	worker.logger = context.logger
+	worker.task_channel = task_channel
+	worker.result_channel = result_channel
+	worker.worker_thread = thread.create_and_start_with_poly_data(worker, worker_fn)
 }
 
 destroy_worker :: proc(worker: ^Worker) {
 	chan.close(worker.task_channel)
 	chan.close(worker.result_channel)
 
-	thread.destroy(worker.worker)
+	thread.destroy(worker.worker_thread)
 
 	chan.destroy(worker.task_channel)
 	chan.destroy(worker.result_channel)
+
+	for _, leak in worker.track.allocation_map {
+		log.errorf("%v leaked %m at %p", leak.location, leak.size, leak.memory)
+	}
+
+	mem.tracking_allocator_destroy(&worker.track)
 }
 
 worker_push_load_jpeg :: proc(worker: ^Worker, path_to_open: string) {
 	log.debug("Sending data to channel")
 
-	// TODO: add tracking for this allocator
-	task_allocator := runtime.heap_allocator()
-
 	task_data := LoadJpegTaskData {
-		path      = strings.clone(path_to_open, task_allocator),
-		allocator = task_allocator,
-		logger    = context.logger,
+		// note: use worker allocator to free this memory in worker
+		path = strings.clone(path_to_open, worker.allocator),
 	}
 
-	// TODO: this is BLOCKING !!!
 	success := chan.try_send(worker.task_channel, task_data)
 	if !success {
+		// TODO: just ignore this for now
 		log.warn("failed to send, worker is busy?")
-		// just ignore this for now
-		delete(task_data.path, task_allocator)
+		// worker does not got it so we need to free this
+		delete(task_data.path, worker.allocator)
 	}
 }
 
