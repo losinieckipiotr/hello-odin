@@ -13,11 +13,13 @@ CHANNELS_LEN :: 10
 Task_Data :: union {
 	LoadJpegTaskData,
 	LoadPngTaskData,
+	LoadHeicTaskData,
 }
 
 Task_Result :: union {
 	LoadJpegResult,
 	LoadPngResult,
+	LoadHeicResult,
 }
 
 LoadJpegTaskData :: struct {
@@ -30,12 +32,20 @@ LoadPngTaskData :: struct {
 	path: string,
 }
 
+LoadHeicTaskData :: struct {
+	// should be deleted in worker thread
+	path: string,
+}
+
 LoadJpegResult :: struct {
 	jpeg_image: JpegImage,
 }
 
 LoadPngResult :: struct {
 	png_image: PngImage,
+}
+LoadHeicResult :: struct {
+	heic_image: HeicImage,
 }
 
 destroy_load_jpeg_result :: proc(result: LoadJpegResult) {
@@ -44,6 +54,10 @@ destroy_load_jpeg_result :: proc(result: LoadJpegResult) {
 
 destroy_load_png_result :: proc(result: LoadPngResult) {
 	destory_png_image(result.png_image)
+}
+
+destroy_load_heic_result :: proc(result: LoadHeicResult) {
+	destroy_heic_image(result.heic_image)
 }
 
 Worker :: struct {
@@ -77,8 +91,9 @@ worker_fn :: proc(worker: ^Worker) {
 		case LoadJpegTaskData:
 			channel_opened = handle_jpeg(v, result_channel)
 		case LoadPngTaskData:
-			log.debug("TODO")
 			channel_opened = handle_png(v, result_channel)
+		case LoadHeicTaskData:
+			channel_opened = handle_heic(v, result_channel)
 		}
 
 		if !channel_opened {
@@ -128,6 +143,34 @@ worker_fn :: proc(worker: ^Worker) {
 		defer delete(data.path)
 
 		image, ok := load_png_from_worker_thread(data.path)
+		if !ok {
+			// TODO: send failure?
+			// assume channel is not closed but do not send result for now
+			return true
+		}
+
+		ok_send := chan.try_send(result_channel, {image})
+		if !ok_send {
+			if chan.is_closed(result_channel) {
+				// TODO: memory leak, destory data we failed to send
+				return false
+			} else {
+				log.errorf("Failed to send result")
+				os.exit(1)
+			}
+		}
+
+		return true
+	}
+
+	handle_heic :: proc(
+		data: LoadHeicTaskData,
+		result_channel: chan.Chan(Task_Result, .Send),
+	) -> bool {
+		log.debugf("handling heic task %v", data.path)
+		defer delete(data.path)
+
+		image, ok := load_heic_form_worker_thread(data.path)
 		if !ok {
 			// TODO: send failure?
 			// assume channel is not closed but do not send result for now
@@ -216,6 +259,22 @@ worker_push_load_jpeg :: proc(worker: ^Worker, path_to_open: string) {
 
 worker_push_load_png :: proc(worker: ^Worker, path_to_open: string) {
 	task_data := LoadPngTaskData {
+		// note: use worker allocator to free this memory in worker
+		path = strings.clone(path_to_open, worker.allocator),
+	}
+
+	log.debug("Sending data to channel")
+	success := chan.try_send(worker.task_channel, task_data)
+	if !success {
+		// TODO: just ignore this for now
+		log.warn("failed to send, worker is busy?")
+		// worker does not got it so we need to free this
+		delete(task_data.path, worker.allocator)
+	}
+}
+
+worker_push_load_heic :: proc(worker: ^Worker, path_to_open: string) {
+	task_data := LoadHeicTaskData {
 		// note: use worker allocator to free this memory in worker
 		path = strings.clone(path_to_open, worker.allocator),
 	}

@@ -5,7 +5,20 @@ import "core:log"
 import "core:mem"
 import "core:slice"
 import "core:strings"
+import CF "core:sys/darwin/CoreFoundation"
+import CG "core:sys/darwin/CoreGraphics"
 import rl "vendor:raylib"
+
+foreign import ImageIO "system:ImageIO.framework"
+
+@(default_calling_convention = "c")
+foreign ImageIO {
+	CGImageSourceCreateWithURL :: proc(url: CF.URLRef, options: CF.DictionaryRef) -> rawptr ---
+	CGImageSourceGetPrimaryImageIndex :: proc(source: rawptr) -> uint ---
+	CGImageSourceCreateThumbnailAtIndex :: proc(source: rawptr, index: uint, options: CF.DictionaryRef) -> CG.ImageRef ---
+	kCGImageSourceCreateThumbnailFromImageAlways: CF.StringRef
+	kCGImageSourceCreateThumbnailWithTransform: CF.StringRef
+}
 
 JpegImage :: struct {
 	data:      ^jpeg.Image,
@@ -17,6 +30,134 @@ JpegImage :: struct {
 
 PngImage :: struct {
 	image: rl.Image,
+}
+
+HeicImage :: struct {
+	image:     rl.Image,
+	pixels:    []byte,
+	allocator: mem.Allocator,
+}
+
+// Upload image on the main thread, then call destroy_heic_image (not rl.UnloadImage).
+load_heic_form_worker_thread :: proc(path: string) -> (HeicImage, bool) {
+	log.debugf("loading heic: %v", path)
+	result := HeicImage{}
+
+	if len(path) == 0 || strings.contains(path, "\x00") {
+		log.errorf("invalid heic path: %q", path)
+		return result, false
+	}
+
+	url := CF.URLCreateFromFileSystemRepresentation(
+		nil,
+		raw_data(path),
+		CF.Index(len(path)),
+		false,
+	)
+	if url == nil {
+		log.errorf("failed to create URL for heic: %v", path)
+		return result, false
+	}
+	defer CF.Release(url)
+
+	source := CGImageSourceCreateWithURL(url, nil)
+	if source == nil {
+		log.errorf("failed to open heic: %v", path)
+		return result, false
+	}
+	defer CF.Release(source)
+
+	options := CF.DictionaryCreateMutable(nil, 0, nil, nil)
+	if options == nil {
+		log.errorf("failed to create heic decoding options: %v", path)
+		return result, false
+	}
+	defer CF.Release(options)
+	CF.DictionarySetValue(options, kCGImageSourceCreateThumbnailFromImageAlways, CF.kBooleanTrue)
+	CF.DictionarySetValue(options, kCGImageSourceCreateThumbnailWithTransform, CF.kBooleanTrue)
+
+	// Without a maximum thumbnail size, ImageIO decodes at full resolution.
+	image := CGImageSourceCreateThumbnailAtIndex(
+		source,
+		CGImageSourceGetPrimaryImageIndex(source),
+		options,
+	)
+	if image == nil {
+		log.errorf("failed to decode heic: %v", path)
+		return result, false
+	}
+	defer CG.ImageRelease(image)
+
+	width, height := CG.ImageGetWidth(image), CG.ImageGetHeight(image)
+	if width == 0 ||
+	   height == 0 ||
+	   width > uint(max(i32)) ||
+	   height > uint(max(i32)) ||
+	   width > uint(max(int) / 4) / height {
+		log.errorf("unsupported heic dimensions %v x %v: %v", width, height, path)
+		return result, false
+	}
+
+	color_space := CG.ColorSpaceCreateWithName(CG.ColorSpaceSRGB)
+	if color_space == nil {
+		log.errorf("failed to create color space for heic: %v", path)
+		return result, false
+	}
+	defer CG.ColorSpaceRelease(color_space)
+
+	pixels, err := make([]byte, int(width * height * 4))
+	if err != nil {
+		log.errorf("failed to allocate pixels for heic %v: %v", path, err)
+		return result, false
+	}
+
+	bitmap_info := CG.BitmapInfo(
+		u32(CG.BitmapInfo.ByteOrder32Big) | u32(CG.ImageAlphaInfo.PremultipliedLast),
+	)
+	bitmap := CG.BitmapContextCreate(
+		raw_data(pixels),
+		width,
+		height,
+		8,
+		width * 4,
+		color_space,
+		bitmap_info,
+	)
+	if bitmap == nil {
+		delete(pixels)
+		log.errorf("failed to create bitmap for heic: %v", path)
+		return result, false
+	}
+	defer CG.ContextRelease(bitmap)
+
+	CG.ContextDrawImage(bitmap, {{0, 0}, {CG.Float(width), CG.Float(height)}}, image)
+
+	// CoreGraphics returns premultiplied alpha; Raylib expects straight RGBA.
+	for i := 0; i < len(pixels); i += 4 {
+		alpha := u32(pixels[i + 3])
+		if alpha > 0 && alpha < 255 {
+			for channel := 0; channel < 3; channel += 1 {
+				pixels[i + channel] = u8(
+					min(255, (u32(pixels[i + channel]) * 255 + alpha / 2) / alpha),
+				)
+			}
+		}
+	}
+
+	result.pixels = pixels
+	result.allocator = context.allocator
+	result.image = {
+		data    = raw_data(pixels),
+		width   = i32(width),
+		height  = i32(height),
+		mipmaps = 1,
+		format  = .UNCOMPRESSED_R8G8B8A8,
+	}
+	return result, true
+}
+
+destroy_heic_image :: proc(image: HeicImage) {
+	delete(image.pixels, image.allocator)
 }
 
 load_png_from_worker_thread :: proc(path: string) -> (PngImage, bool) {

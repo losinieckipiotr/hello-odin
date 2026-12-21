@@ -120,8 +120,11 @@ open_dir_or_file :: proc(
 
 	if entry.is_file {
 		// TODO: open task on separate thread
+
 		ext := filepath.ext(entry.name)
 		log.debugf("file ext: %v", ext)
+
+		ext = strings.to_lower(ext, context.temp_allocator)
 
 		if ext == ".png" {
 			worker_push_load_png(&global_worker, path_to_open_temp)
@@ -131,6 +134,12 @@ open_dir_or_file :: proc(
 
 		if ext == ".jpg" || ext == ".jpeg" {
 			worker_push_load_jpeg(&global_worker, path_to_open_temp)
+
+			return false
+		}
+
+		if ext == ".heic" {
+			worker_push_load_heic(&global_worker, path_to_open_temp)
 
 			return false
 		}

@@ -175,6 +175,11 @@ handle_worker :: proc(worker: ^Worker) {
 		unload_texture()
 		load_texture_from_image(value.png_image.image)
 		destroy_load_png_result(value)
+	case LoadHeicResult:
+		log.debugf("recived LoadHeicResult")
+		unload_texture()
+		load_texture_from_image(value.heic_image.image)
+		destroy_load_heic_result(value)
 	}
 }
 
