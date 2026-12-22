@@ -262,3 +262,19 @@ load_texture_from_image :: proc(image: rl.Image) {
 		log.error("texture is invalid")
 	}
 }
+
+load_image_from_result :: proc(result: Task_Result) {
+	unload_texture()
+
+	switch value in result {
+	case LoadJpegResult:
+		load_texture_from_image(value.jpeg_image.image)
+		destroy_jpeg_image(value.jpeg_image)
+	case LoadPngResult:
+		load_texture_from_image(value.png_image.image)
+		destory_png_image(value.png_image)
+	case LoadHeicResult:
+		load_texture_from_image(value.heic_image.image)
+		destroy_heic_image(value.heic_image)
+	}
+}

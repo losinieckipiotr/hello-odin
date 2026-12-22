@@ -11,3 +11,4 @@
 - [ ] release build
 - [ ] fix scroll position after opening folders
 - [ ] bug - czasami jak za szybko zmienia się zdjęcia to renderuje się biały ekran
+- [ ] disable logging in release build 

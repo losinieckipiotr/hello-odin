@@ -162,25 +162,9 @@ handle_worker :: proc(worker: ^Worker) {
 		return
 	}
 
-	switch value in result {
-	case LoadJpegResult:
-		log.debugf("recived LoadJpegResult")
-		// TODO: optimize?
-		unload_texture()
-		load_texture_from_image(value.jpeg_image.image)
-		destroy_load_jpeg_result(value)
-	case LoadPngResult:
-		log.debugf("recived LoadPngResult")
-		// TODO: optimize?
-		unload_texture()
-		load_texture_from_image(value.png_image.image)
-		destroy_load_png_result(value)
-	case LoadHeicResult:
-		log.debugf("recived LoadHeicResult")
-		unload_texture()
-		load_texture_from_image(value.heic_image.image)
-		destroy_load_heic_result(value)
-	}
+	log.debugf("recived result on main thread")
+
+	load_image_from_result(result)
 }
 
 handle_config_events :: proc(watcher: ^fsw.Watcher_File) {

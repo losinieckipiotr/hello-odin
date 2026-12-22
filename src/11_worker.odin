@@ -48,18 +48,6 @@ LoadHeicResult :: struct {
 	heic_image: HeicImage,
 }
 
-destroy_load_jpeg_result :: proc(result: LoadJpegResult) {
-	destroy_jpeg_image(result.jpeg_image)
-}
-
-destroy_load_png_result :: proc(result: LoadPngResult) {
-	destory_png_image(result.png_image)
-}
-
-destroy_load_heic_result :: proc(result: LoadHeicResult) {
-	destroy_heic_image(result.heic_image)
-}
-
 Worker :: struct {
 	allocator:      mem.Allocator,
 	track:          mem.Tracking_Allocator,

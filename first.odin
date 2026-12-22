@@ -427,6 +427,8 @@ main :: proc() {
 		if cli_options.release {
 			// TODO: lto?
 			optimization := "-o:speed"
+			// TODO: make a flag for aggresive
+			// optimization := "-o:aggressive"
 			cmd_status, _ := run_cmd({compiler_bin, build_cmd, src_arg, optimization, out_arg})
 			status = cmd_status
 		} else {
