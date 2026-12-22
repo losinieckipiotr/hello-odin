@@ -164,9 +164,10 @@ load_png_from_worker_thread :: proc(path: string) -> (PngImage, bool) {
 	log.debugf("loading png: %v", path)
 	png_image := PngImage{}
 
-	// TODO: use temp allocator and free it at the end of worker loop
-	path_c_temp := strings.clone_to_cstring(path)
-	defer delete(path_c_temp)
+	path_c_temp := strings.clone_to_cstring(path, context.temp_allocator)
+
+	// TODO: use `core:image/png` instead of raylib (we can use our efficient
+	// allocator and better error handling)
 
 	// note: allocated on heap by raylib, to free use rl.UnloadImage
 	png_image.image = rl.LoadImage(path_c_temp)
@@ -277,4 +278,18 @@ load_image_from_result :: proc(result: Task_Result) {
 		load_texture_from_image(value.heic_image.image)
 		destroy_heic_image(value.heic_image)
 	}
+}
+
+unload_texture :: proc() {
+	// TODO: global - move to config
+	image_texture := &global_app_config.state.image_texture
+	image_mode := &global_app_config.state.image_mode
+
+	if rl.IsTextureValid(image_texture^) {
+		log.debug("unloading texture")
+		rl.UnloadTexture(image_texture^)
+	}
+
+	image_texture^ = {}
+	image_mode^ = false
 }

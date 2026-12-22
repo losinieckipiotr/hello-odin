@@ -3,6 +3,7 @@ package hello
 import "base:runtime"
 import "core:log"
 import "core:mem"
+import tlsf "core:mem/tlsf"
 import "core:os"
 import "core:strings"
 import "core:sync/chan"
@@ -49,13 +50,16 @@ LoadHeicResult :: struct {
 }
 
 Worker :: struct {
-	allocator:      mem.Allocator,
-	track:          mem.Tracking_Allocator,
-	logger:         runtime.Logger,
+	allocator:         mem.Allocator,
+	control_allocator: tlsf.Allocator,
+	backing_allocator: runtime.Allocator,
+	// TODO: no tracking in release build
+	track:             mem.Tracking_Allocator,
+	logger:            runtime.Logger,
 	// should not me accessed by worker_fn
-	worker_thread:  ^thread.Thread,
-	task_channel:   chan.Chan(Task_Data, .Both),
-	result_channel: chan.Chan(Task_Result, .Both),
+	worker_thread:     ^thread.Thread,
+	task_channel:      chan.Chan(Task_Data, .Both),
+	result_channel:    chan.Chan(Task_Result, .Both),
 }
 
 worker_fn :: proc(worker: ^Worker) {
@@ -87,6 +91,8 @@ worker_fn :: proc(worker: ^Worker) {
 		if !channel_opened {
 			break
 		}
+
+		free_all(context.temp_allocator)
 	}
 
 	log.debug("worker end")
@@ -201,15 +207,28 @@ start_worker :: proc(worker: ^Worker) {
 		os.exit(1)
 	}
 
-	log.debug("starting worker")
 
-	backing_allocator := runtime.heap_allocator()
-	mem.tracking_allocator_init(&worker.track, backing_allocator)
+	MEGA_BYTE :: 1024 * 1024
+	initial_pool_size :: 100 * MEGA_BYTE
+	new_pool_size := 512 * MEGA_BYTE
+
+	tlsf_err := tlsf.init_from_allocator(
+		&worker.control_allocator,
+		runtime.heap_allocator(),
+		initial_pool_size,
+		new_pool_size,
+	)
+	ensure(tlsf_err == nil)
+	worker.backing_allocator = tlsf.allocator(&worker.control_allocator)
+
+	mem.tracking_allocator_init(&worker.track, worker.backing_allocator)
 	worker.allocator = mem.tracking_allocator(&worker.track)
 
 	worker.logger = context.logger
 	worker.task_channel = task_channel
 	worker.result_channel = result_channel
+
+	log.debug("starting worker")
 	worker.worker_thread = thread.create_and_start_with_poly_data(worker, worker_fn)
 }
 
@@ -227,6 +246,7 @@ destroy_worker :: proc(worker: ^Worker) {
 	}
 
 	mem.tracking_allocator_destroy(&worker.track)
+	tlsf.destroy(&worker.control_allocator)
 }
 
 worker_push_load_jpeg :: proc(worker: ^Worker, path_to_open: string) {
