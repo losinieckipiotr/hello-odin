@@ -32,6 +32,8 @@ render_files :: proc(
 	if handle_keyboard_input(panel, dir_entry, stripe_x, offset, stripe_height) {
 		return
 	}
+	// TODO: AI PUT IT HERE - to review
+	offset = i32(panel_get_scroll_position(panel)) + panel_rect.panel_y
 
 	/* rendering file entries in a loop *****************************************/
 	for &file, index in files {
@@ -75,6 +77,10 @@ render_files :: proc(
 
 /* procedures ***************************************************************/
 
+get_scroll_margin :: proc(stripe_height: i32) -> f32 {
+	return f32(2 * stripe_height)
+}
+
 handle_keyboard_input :: proc(
 	panel: ^PanelData,
 	dir_entry: ^DirectoryEntry,
@@ -84,10 +90,25 @@ handle_keyboard_input :: proc(
 ) -> bool {
 	// TODO: global
 	selected_file := global_app_config.state.selected_file
-	index := selected_file.index
+
 
 	if selected_file.side != panel.side {
 		return false
+	}
+
+	index := selected_file.index
+	scroll_to_selected_file := &global_app_config.state.scroll_to_selected_file
+
+	if scroll_to_selected_file^ {
+		log.debug("scrolling to currently selected file")
+
+		if index >= 0 && int(index) < len(dir_entry.files) {
+			scroll_file_into_view(panel, int(index), stripe_height)
+		} else {
+			log.warnf("cannot scroll to invalid file index %v", index)
+		}
+
+		scroll_to_selected_file^ = false
 	}
 
 	if rl.IsKeyPressed(rl.KeyboardKey.ENTER) {
@@ -111,7 +132,7 @@ handle_keyboard_input :: proc(
 			stripe_y := get_stripe_y(offset, stripe_height, auto_cast next_index)
 			rect := get_stripe_rect(stripe_x, stripe_y, panel.rect.panel_width, stripe_height)
 			rect_bottom := rect.y + rect.height
-			diff := panel_bottom - rect_bottom - f32(2 * stripe_height)
+			diff := panel_bottom - rect_bottom - get_scroll_margin(stripe_height)
 
 			if diff < 0 {
 				scroll_by(panel, -f64(diff))
@@ -128,7 +149,7 @@ handle_keyboard_input :: proc(
 
 			panel_top := f32(panel.rect.panel_y)
 			stripe_y := get_stripe_y(offset, stripe_height, auto_cast prev_index)
-			diff := stripe_y - panel_top - f32(2 * stripe_height)
+			diff := stripe_y - panel_top - get_scroll_margin(stripe_height)
 
 			if diff < 0 {
 				scroll_by(panel, f64(diff))
@@ -155,6 +176,23 @@ handle_keyboard_input :: proc(
 	}
 
 	return false
+}
+
+scroll_file_into_view :: proc(panel: ^PanelData, index: int, stripe_height: i32) {
+	panel_top := f32(panel.rect.panel_y)
+	panel_bottom := f32(panel.rect.panel_y + panel.rect.panel_height)
+	offset := i32(panel_get_scroll_position(panel)) + panel.rect.panel_y
+	stripe_top := get_stripe_y(offset, stripe_height, index)
+	stripe_bottom := stripe_top + f32(stripe_height)
+
+	if stripe_top < panel_top || stripe_height > panel.rect.panel_height {
+		scroll_by(panel, f64(stripe_top - panel_top) - auto_cast get_scroll_margin(stripe_height))
+	} else if stripe_bottom > panel_bottom {
+		scroll_by(
+			panel,
+			f64(stripe_bottom - panel_bottom) + auto_cast get_scroll_margin(stripe_height),
+		)
+	}
 }
 
 // we must skip frame if true was returned

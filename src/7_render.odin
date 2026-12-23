@@ -89,10 +89,10 @@ render :: proc() {
 	window_height := global_app_config.window_height
 	padding := global_app_config.padding
 
+
 	render_mode: if image_mode {
 		if rl.IsKeyPressed(rl.KeyboardKey.ENTER) {
-			// TODO: scroll to currently selected element
-			unload_texture()
+			exit_image_mode()
 			break render_mode
 		} else if rl.IsKeyPressed(rl.KeyboardKey.RIGHT) || rl.IsKeyPressed(rl.KeyboardKey.DOWN) {
 			log.debug("open next image")
@@ -115,8 +115,7 @@ render :: proc() {
 			}
 
 			if next_image_index == -1 {
-				// TODO: scroll to currently selected element
-				unload_texture()
+				exit_image_mode()
 				break render_mode
 			} else {
 				selected_index^ = auto_cast next_image_index
@@ -148,8 +147,7 @@ render :: proc() {
 			}
 
 			if next_image_index == -1 {
-				// TODO: scroll to currently selected element
-				unload_texture()
+				exit_image_mode()
 				break render_mode
 			} else {
 				selected_index^ = auto_cast next_image_index
@@ -304,4 +302,28 @@ render :: proc() {
 		rl.DrawRectangleLinesEx(window_border, f32(padding), global_palette.border_color)
 	}
 	/* **************************************************************************/
+}
+
+enter_image_mode :: proc(image: rl.Image) {
+	unload_texture()
+
+	// TODO: global
+	image_texture_ptr := &global_app_config.state.image_texture
+	image_texture_ptr^ = rl.LoadTextureFromImage(image)
+
+	if rl.IsTextureValid(image_texture_ptr^) {
+		log.debug("texture is valid")
+		// TODO: should be changed on some key
+		rl.SetTextureFilter(image_texture_ptr^, .BILINEAR)
+		global_app_config.state.image_mode = true
+	} else {
+		log.error("texture is invalid")
+	}
+}
+
+exit_image_mode :: proc() {
+	unload_texture()
+
+	global_app_config.state.image_mode = false
+	global_app_config.state.scroll_to_selected_file = true
 }

@@ -247,35 +247,16 @@ destory_png_image :: proc(png_image: PngImage) {
 	rl.UnloadImage(png_image.image)
 }
 
-load_texture_from_image :: proc(image: rl.Image) {
-	// TODO: global
-	image_texture_ptr := &global_app_config.state.image_texture
-	image_mode_ptr := &global_app_config.state.image_mode
-
-	image_texture_ptr^ = rl.LoadTextureFromImage(image)
-
-	if rl.IsTextureValid(image_texture_ptr^) {
-		log.debug("texture is valid")
-		// TODO: should be changed on some key
-		rl.SetTextureFilter(image_texture_ptr^, .BILINEAR)
-		image_mode_ptr^ = true
-	} else {
-		log.error("texture is invalid")
-	}
-}
-
 load_image_from_result :: proc(result: Task_Result) {
-	unload_texture()
-
 	switch value in result {
 	case LoadJpegResult:
-		load_texture_from_image(value.jpeg_image.image)
+		enter_image_mode(value.jpeg_image.image)
 		destroy_jpeg_image(value.jpeg_image)
 	case LoadPngResult:
-		load_texture_from_image(value.png_image.image)
+		enter_image_mode(value.png_image.image)
 		destory_png_image(value.png_image)
 	case LoadHeicResult:
-		load_texture_from_image(value.heic_image.image)
+		enter_image_mode(value.heic_image.image)
 		destroy_heic_image(value.heic_image)
 	}
 }
@@ -283,7 +264,6 @@ load_image_from_result :: proc(result: Task_Result) {
 unload_texture :: proc() {
 	// TODO: global - move to config
 	image_texture := &global_app_config.state.image_texture
-	image_mode := &global_app_config.state.image_mode
 
 	if rl.IsTextureValid(image_texture^) {
 		log.debug("unloading texture")
@@ -291,5 +271,4 @@ unload_texture :: proc() {
 	}
 
 	image_texture^ = {}
-	image_mode^ = false
 }

@@ -54,11 +54,12 @@ PanelSide :: enum {
 }
 
 AppState :: struct {
-	image_mode:        bool,
-	image_texture:     rl.Texture2D,
-	show_hidden_files: bool,
-	dirs:              [PanelSide]DirectoryEntry,
-	selected_file:     SelectedFile,
+	image_mode:              bool,
+	image_texture:           rl.Texture2D,
+	show_hidden_files:       bool,
+	dirs:                    [PanelSide]DirectoryEntry,
+	selected_file:           SelectedFile,
+	scroll_to_selected_file: bool,
 }
 
 SelectedFile :: struct {
