@@ -5,6 +5,7 @@ import "core:fmt"
 import "core:log"
 import "core:os"
 import "core:path/filepath"
+import "core:path/slashpath"
 import "core:strings"
 import "core:sys/posix"
 import "core:time"
@@ -44,12 +45,11 @@ main :: proc() {
 
 	cli()
 
-	rebuild_self_if_needed(FILE_PATH)
-
 	build_dir := resolve_build_dir()
 	defer delete(build_dir)
-
 	prepare_build_dir(build_dir, CLEAN_BUILD_DIR)
+
+	rebuild_self_if_needed(FILE_PATH)
 
 	if cli_options.watch {
 		watch_mode(build_dir)
@@ -154,34 +154,9 @@ main :: proc() {
 	rebuild_self_if_needed :: proc(file_path: string) {
 		log.debug("rebuild_self_if_needed")
 
-
 		if !should_rebuild_self(file_path) {
 			log.debug("No need to rebuild self")
 			return
-		}
-
-		should_rebuild_self :: proc(source_path: string) -> bool {
-			log.debug("should_rebuild_self:", source_path)
-			binary_path := os.args[0]
-
-			binary_stat, err := os.stat(binary_path, context.allocator)
-			if err != nil {
-				log.errorf("Failed to stat file: %v with error: %v", binary_path, err)
-				os.exit(1)
-			}
-
-			source_stat, err_source := os.stat(source_path, context.allocator)
-			if err_source != nil {
-				log.errorf("Failed to stat file: %v with error: %v", source_path, err)
-				os.exit(1)
-			}
-
-			log.debugf("source_stat: %v", source_stat.modification_time)
-			log.debugf("binary_stat: %v", binary_stat.modification_time)
-
-			result := source_stat.modification_time._nsec > binary_stat.modification_time._nsec
-
-			return result
 		}
 
 		binary_path := os.args[0]
@@ -192,10 +167,16 @@ main :: proc() {
 		// TODO: handle error
 		os.rename(binary_path, old_binary_path)
 
-		build_cmd := [?]string{"odin", "build", "-vet", "-debug", "-file", file_path}
+		bin_name := slashpath.name(binary_path)
+		out_arg := strings.concatenate({"-out:../", bin_name})
+
+		log.warnf("binary_path: %v", binary_path)
+		log.warnf("bin_name: %v", bin_name)
+
+		build_cmd := [?]string{"odin", "build", "-vet", "-debug", "-file", out_arg, file_path}
 
 		log.info("Rebuilding with command:", strings.join(build_cmd[:], " "))
-		status, _ := run_cmd(build_cmd[:])
+		status, _ := run_cmd(build_cmd[:], false, BUILD_DIR_NAME)
 		if status == nil {
 			log.error("run_cmd must return status in wait mode")
 			os.exit(1)
@@ -225,6 +206,32 @@ main :: proc() {
 
 		log.debug("Exiting from parent process after rebuilding self")
 		os.exit(0)
+
+		/**************************************************************************/
+
+		should_rebuild_self :: proc(source_path: string) -> bool {
+			log.debug("should_rebuild_self:", source_path)
+			binary_path := os.args[0]
+
+			binary_stat, err := os.stat(binary_path, context.allocator)
+			if err != nil {
+				log.errorf("Failed to stat file: %v with error: %v", binary_path, err)
+				os.exit(1)
+			}
+
+			source_stat, err_source := os.stat(source_path, context.allocator)
+			if err_source != nil {
+				log.errorf("Failed to stat file: %v with error: %v", source_path, err)
+				os.exit(1)
+			}
+
+			log.debugf("source_stat: %v", source_stat.modification_time)
+			log.debugf("binary_stat: %v", binary_stat.modification_time)
+
+			result := source_stat.modification_time._nsec > binary_stat.modification_time._nsec
+
+			return result
+		}
 	}
 
 	// remember to delete resolved_path
@@ -419,8 +426,8 @@ main :: proc() {
 		compiler_bin := "odin"
 		build_cmd := "build"
 
-		out_arg := strings.concatenate({"-out:", BUILD_DIR_NAME, "/", APP_BIN_NAME})
-		src_arg := strings.concatenate({"./", SOURCE_FILES_DIR_NAME})
+		out_arg := strings.concatenate({"-out:", APP_BIN_NAME})
+		src_arg := strings.concatenate({"../", SOURCE_FILES_DIR_NAME})
 
 		// TODO: doc all options and flags
 		status: Maybe(i32) = nil
@@ -429,13 +436,19 @@ main :: proc() {
 			optimization := "-o:speed"
 			// TODO: make a flag for aggresive
 			// optimization := "-o:aggressive"
-			cmd_status, _ := run_cmd({compiler_bin, build_cmd, src_arg, optimization, out_arg})
+			cmd_status, _ := run_cmd(
+				{compiler_bin, build_cmd, src_arg, optimization, out_arg},
+				false,
+				BUILD_DIR_NAME,
+			)
 			status = cmd_status
 		} else {
 			debug_symbols := "-debug"
 			extra_checks := "-vet"
 			cmd_status, _ := run_cmd(
 				{compiler_bin, build_cmd, src_arg, debug_symbols, out_arg, extra_checks},
+				false,
+				BUILD_DIR_NAME,
 			)
 			status = cmd_status
 		}
@@ -463,7 +476,14 @@ main :: proc() {
 }
 
 // Returns the exit status of the child process and its PID. If do_not_wait is true, returns nil for the status and the child PID immediately.
-run_cmd :: proc(command: []string, do_not_wait: bool = false) -> (Maybe(i32), posix.pid_t) {
+run_cmd :: proc(
+	command: []string,
+	do_not_wait: bool = false,
+	cwd: string = "",
+) -> (
+	Maybe(i32),
+	posix.pid_t,
+) {
 	log.debugf("run_cmd command: %v", command)
 	wait_for_child_process := !do_not_wait
 
@@ -474,6 +494,14 @@ run_cmd :: proc(command: []string, do_not_wait: bool = false) -> (Maybe(i32), po
 		os.exit(1)
 	} else if child_pid == 0 {
 		// child process
+
+		if cwd != "" {
+			err := os.change_directory(cwd)
+			if err != nil {
+				log.errorf("couldn't change working directory: %v", err)
+				os.exit(1)
+			}
+		}
 
 		binary := strings.clone_to_cstring(command[0])
 
