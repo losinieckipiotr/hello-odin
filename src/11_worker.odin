@@ -209,7 +209,7 @@ start_worker :: proc(worker: ^Worker) {
 
 
 	MEGA_BYTE :: 1024 * 1024
-	initial_pool_size :: 100 * MEGA_BYTE
+	initial_pool_size :: 256 * MEGA_BYTE
 	new_pool_size := 512 * MEGA_BYTE
 
 	tlsf_err := tlsf.init_from_allocator(

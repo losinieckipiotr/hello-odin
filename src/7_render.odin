@@ -91,6 +91,7 @@ render :: proc() {
 
 	render_mode: if image_mode {
 		if rl.IsKeyPressed(rl.KeyboardKey.ENTER) {
+			// TODO: scroll to currently selected element
 			unload_texture()
 			break render_mode
 		} else if rl.IsKeyPressed(rl.KeyboardKey.RIGHT) || rl.IsKeyPressed(rl.KeyboardKey.DOWN) {
@@ -101,23 +102,31 @@ render :: proc() {
 			dir_entry := global_app_config.state.dirs[selected_file.side]
 			selected_index := &global_app_config.state.selected_file.index
 
-			next_index := uint(selected_file.index) + 1
-			if next_index < len(dir_entry.files) {
-				selected_index^ = auto_cast next_index
+			next_image_index := -1
+			files_len := len(dir_entry.files)
 
-				file := dir_entry.files[next_index]
-				if !file.is_file {
-					// TODO: implement proper seraching for the next file to open
-					log.error("not implemented")
-					os.exit(1)
+			for i := int(selected_file.index + 1); i < files_len; i += 1 {
+				file := dir_entry.files[i]
+
+				if is_image(file) {
+					next_image_index = i
+					break
 				}
+			}
+
+			if next_image_index == -1 {
+				// TODO: scroll to currently selected element
+				unload_texture()
+				break render_mode
+			} else {
+				selected_index^ = auto_cast next_image_index
+				file := dir_entry.files[next_image_index]
 
 				skip_frame := open_dir_or_file(file, &dir_entry, nil)
 				if skip_frame {
 					break render_mode
 				}
 			}
-
 		} else if rl.IsKeyPressed(rl.KeyboardKey.LEFT) || rl.IsKeyPressed((rl.KeyboardKey.UP)) {
 			log.debug("open prev image")
 
@@ -126,16 +135,25 @@ render :: proc() {
 			dir_entry := global_app_config.state.dirs[selected_file.side]
 			selected_index := &global_app_config.state.selected_file.index
 
-			prev_index := uint(selected_file.index) - 1
-			if prev_index < len(dir_entry.files) {
-				selected_index^ = auto_cast prev_index
+			next_image_index := -1
+			files_len := len(dir_entry.files)
 
-				file := dir_entry.files[prev_index]
-				if !file.is_file {
-					// TODO: implement proper seraching for the next file to open
-					unload_texture()
-					break render_mode
+			for i := int(selected_file.index - 1); files_len > 0 && i >= 0; i -= 1 {
+				file := dir_entry.files[i]
+
+				if is_image(file) {
+					next_image_index = i
+					break
 				}
+			}
+
+			if next_image_index == -1 {
+				// TODO: scroll to currently selected element
+				unload_texture()
+				break render_mode
+			} else {
+				selected_index^ = auto_cast next_image_index
+				file := dir_entry.files[next_image_index]
 
 				skip_frame := open_dir_or_file(file, &dir_entry, nil)
 				if skip_frame {

@@ -8,6 +8,7 @@ import "core:path/filepath"
 import "core:slice"
 import "core:strings"
 
+// TODO: move to worker
 load_directory :: proc(directory: string) -> [dynamic]FileEntry {
 	assert(os.is_absolute_path(directory), directory)
 	log.debugf("loading files from %v", directory)
@@ -103,6 +104,29 @@ move_files :: proc(src: [dynamic]FileEntry, dest: ^[dynamic]FileEntry) {
 	dest^ = src
 }
 
+is_png :: proc(ext: string) -> bool {
+	return ext == ".png"
+}
+
+is_jpeg :: proc(ext: string) -> bool {
+	return ext == ".jpg" || ext == ".jpeg"
+}
+
+is_heic :: proc(ext: string) -> bool {
+	return ext == ".heic"
+}
+
+is_image :: proc(file: FileEntry) -> bool {
+	if !file.is_file {
+		return false
+	}
+
+	ext := filepath.ext(file.name)
+	ext = strings.to_lower(ext, context.temp_allocator)
+
+	return is_png(ext) || is_jpeg(ext) || is_heic(ext)
+}
+
 // returns true after opening new dir then we must skip frame because memory
 // for old files is invalid
 @(require_results)
@@ -126,19 +150,19 @@ open_dir_or_file :: proc(
 
 		ext = strings.to_lower(ext, context.temp_allocator)
 
-		if ext == ".png" {
+		if is_png(ext) {
 			worker_push_load_png(&global_worker, path_to_open_temp)
 
 			return false
 		}
 
-		if ext == ".jpg" || ext == ".jpeg" {
+		if is_jpeg(ext) {
 			worker_push_load_jpeg(&global_worker, path_to_open_temp)
 
 			return false
 		}
 
-		if ext == ".heic" {
+		if is_heic(ext) {
 			worker_push_load_heic(&global_worker, path_to_open_temp)
 
 			return false
