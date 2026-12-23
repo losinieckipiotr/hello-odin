@@ -99,6 +99,7 @@ handle_keyboard_input :: proc(
 	index := selected_file.index
 	scroll_to_selected_file := &global_app_config.state.scroll_to_selected_file
 
+	// TODO: it is not keyboard handling, move to separate func
 	if scroll_to_selected_file^ {
 		log.debug("scrolling to currently selected file")
 
@@ -157,6 +158,7 @@ handle_keyboard_input :: proc(
 		}
 
 	} else if rl.IsKeyPressed(rl.KeyboardKey.TAB) {
+		// TODO: no scrolling, also save last selected index
 		if !_tab_was_pressed {
 			log.debug("TAB pressed")
 			_tab_was_pressed = true

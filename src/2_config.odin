@@ -197,9 +197,10 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 	g.state.show_hidden_files = def_bool(cfg.state.show_hidden_files, false)
 
 	g.state.selected_file = cfg.state.selected_file
-
 	init_directory(&g.state.dirs[.Left], cfg.state.dirs[.Left])
 	init_directory(&g.state.dirs[.Right], cfg.state.dirs[.Right])
+
+	g.state.scroll_to_selected_file = true
 
 	log.debugf("global_cfg initialized")
 

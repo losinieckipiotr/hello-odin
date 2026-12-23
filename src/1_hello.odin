@@ -141,6 +141,9 @@ _main :: proc() {
 	/****************************************************************************/
 }
 
+// TODO: global state changes like handling image mode should be pushed as event
+// here? We probably should make state machine... We also don't know if pushed
+// task was lost. We need to implement some bookkeeping for that
 handle_worker :: proc(worker: ^Worker) {
 	// TODO: dry queue
 	// results := [dynamic]Task_Result{}
@@ -150,7 +153,7 @@ handle_worker :: proc(worker: ^Worker) {
 		return
 	}
 
-	log.debugf("recived result on main thread")
+	log.debugf("received result on main thread")
 
 	load_image_from_result(result)
 }
