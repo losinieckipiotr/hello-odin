@@ -8,6 +8,22 @@ import "core:path/filepath"
 import "core:slice"
 import "core:strings"
 
+// TODO: read FS data on separate thread
+read_current_directories :: proc() {
+	{
+		// TODO: global
+		dir_left := &global_app_config.state.dirs[PanelSide.Left]
+		loaded_files_left := load_directory(dir_left.path)
+		move_files(loaded_files_left, &dir_left.files)
+	}
+	{
+		// TODO: global
+		dir_right := &global_app_config.state.dirs[PanelSide.Right]
+		loaded_files_right := load_directory(dir_right.path)
+		move_files(loaded_files_right, &dir_right.files)
+	}
+}
+
 // TODO: move to worker
 load_directory :: proc(directory: string) -> [dynamic]FileEntry {
 	assert(os.is_absolute_path(directory), directory)
@@ -143,8 +159,6 @@ open_dir_or_file :: proc(
 	}
 
 	if entry.is_file {
-		// TODO: open task on separate thread
-
 		ext := filepath.ext(entry.name)
 		log.debugf("file ext: %v", ext)
 
@@ -172,7 +186,7 @@ open_dir_or_file :: proc(
 		cmd_c_temp := strings.clone_to_cstring(cmd, context.temp_allocator)
 
 		log.debugf("opening file: '%v'", cmd_c_temp)
-
+		// TODO: open task on separate thread
 		libc.system(cmd_c_temp)
 
 		return false

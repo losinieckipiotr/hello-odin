@@ -68,7 +68,7 @@ SelectedFile :: struct {
 
 DirectoryEntry :: struct {
 	path:                  string,
-	files:                 [dynamic]FileEntry,
+	files:                 [dynamic]FileEntry `json:"-"`,
 	last_click_time:       f64 `json:"-"`,
 	last_clicked_row:      i32 `json:"-"`,
 	// 	Seconds, matching rl.GetTime()
@@ -284,4 +284,7 @@ reload_app_config :: proc() {
 	config := load_app_config()
 
 	app_config_init(&config.?)
+
+	// load files (they are not serialized)
+	read_current_directories()
 }
