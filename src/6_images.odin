@@ -247,20 +247,6 @@ destory_png_image :: proc(png_image: PngImage) {
 	rl.UnloadImage(png_image.image)
 }
 
-load_image_from_result :: proc(result: Task_Result) {
-	switch value in result {
-	case LoadJpegResult:
-		enter_image_mode(value.jpeg_image.image)
-		destroy_jpeg_image(value.jpeg_image)
-	case LoadPngResult:
-		enter_image_mode(value.png_image.image)
-		destory_png_image(value.png_image)
-	case LoadHeicResult:
-		enter_image_mode(value.heic_image.image)
-		destroy_heic_image(value.heic_image)
-	}
-}
-
 unload_texture :: proc() {
 	// TODO: global - move to config
 	image_texture := &global_app_config.state.image_texture

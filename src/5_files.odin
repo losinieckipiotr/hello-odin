@@ -3,35 +3,50 @@ package hello
 import "core:c/libc"
 import "core:fmt"
 import "core:log"
+import "core:mem"
 import "core:os"
 import "core:path/filepath"
 import "core:slice"
 import "core:strings"
 
 // TODO: read FS data on separate thread
-read_current_directories :: proc() {
-	{
-		// TODO: global
-		dir_left := &global_app_config.state.dirs[PanelSide.Left]
-		loaded_files_left := load_directory(dir_left.path)
-		move_files(loaded_files_left, &dir_left.files)
-	}
-	{
-		// TODO: global
-		dir_right := &global_app_config.state.dirs[PanelSide.Right]
-		loaded_files_right := load_directory(dir_right.path)
-		move_files(loaded_files_right, &dir_right.files)
-	}
+read_current_directories :: proc(worker: ^Worker) {
+
+	dir_left := global_app_config.state.dirs[PanelSide.Left].path
+	dir_right := global_app_config.state.dirs[PanelSide.Right].path
+
+	worker_push_read_directory(worker, dir_left, PanelSide.Left)
+	worker_push_read_directory(worker, dir_right, PanelSide.Right)
 }
 
-// TODO: move to worker
-load_directory :: proc(directory: string) -> [dynamic]FileEntry {
-	assert(os.is_absolute_path(directory), directory)
-	log.debugf("loading files from %v", directory)
 
-	dir_handle, open_err := os.open(directory)
+set_directory_to_render :: proc(result: ReadDirectoryResult, current_dir: ^DirectoryEntry) {
+	// free old path string
+	delete(current_dir.path, current_dir.allocator)
+	// save new path
+	current_dir.path = result.path
+
+	// remove old files with current allocator
+	delete_files(&current_dir.files, current_dir.allocator)
+	// move new files
+	current_dir.files = result.files
+
+	// save allocator for new files
+	current_dir.allocator = result.allocator
+}
+
+@(require_results)
+load_directory_on_worker :: proc(path: string) -> ([dynamic]FileEntry, bool) {
+	files := make([dynamic]FileEntry)
+
+	if !os.is_absolute_path(path) {
+		log.error("path to directory is expected to be absolute")
+		return files, false
+	}
+
+	dir_handle, open_err := os.open(path)
 	if open_err != nil {
-		log.errorf("Could not open directory for reading: %v", open_err)
+		log.errorf("Could not open directory for: %v, error: %v", path, open_err)
 		os.exit(1)
 	}
 	defer os.close(dir_handle)
@@ -42,37 +57,21 @@ load_directory :: proc(directory: string) -> [dynamic]FileEntry {
 	read_err: os.Error
 	entries, read_err = os.read_all_directory(dir_handle, context.allocator)
 
-	files := make([dynamic]FileEntry)
-
-	for &entry in entries {
-		should_skip_hidden_entry :: proc(entry: os.File_Info) -> bool {
-			if !global_app_config.state.show_hidden_files {
-				if strings.starts_with(entry.name, ".") {
-					return true
-				}
+	for entry in entries {
+		// skip hidden files
+		// TODO: global
+		if !global_app_config.state.show_hidden_files {
+			if strings.starts_with(entry.name, ".") {
+				continue
 			}
-
-			return false
 		}
 
+		new_file := FileEntry{}
+		new_file.name = strings.clone(entry.name)
+		new_file.is_file = entry.type == os.File_Type.Regular
+		new_file.size = entry.size
+		new_file.modified = entry.modification_time
 
-		if should_skip_hidden_entry(entry) {
-			continue
-		}
-
-		copy_file_info_to_entry :: proc(file_info: os.File_Info) -> FileEntry {
-			new_entry := FileEntry{}
-
-			name := strings.clone(file_info.name)
-			new_entry.name = name
-			new_entry.is_file = file_info.type == os.File_Type.Regular
-			new_entry.size = file_info.size
-			new_entry.modified = file_info.modification_time
-
-			return new_entry
-		}
-
-		new_file := copy_file_info_to_entry(entry)
 		append(&files, new_file)
 	}
 
@@ -81,7 +80,7 @@ load_directory :: proc(directory: string) -> [dynamic]FileEntry {
 	// add parent dir entry always at the beginning
 	inject_at(&files, 0, {name = strings.clone_from(".."), is_file = false})
 
-	return files
+	return files, true
 }
 
 sort_entries_by_name_asc :: proc(a, b: FileEntry) -> bool {
@@ -104,9 +103,9 @@ sort_entries_first_dirs_by_name_asc :: proc(a, b: FileEntry) -> bool {
 	return sort_entries_by_name_asc(a, b)
 }
 
-delete_files :: proc(files: ^[dynamic]FileEntry) {
+delete_files :: proc(files: ^[dynamic]FileEntry, allocator: mem.Allocator) {
 	for &file in files {
-		delete(file.name)
+		delete(file.name, allocator)
 	}
 	clear(files)
 	delete(files^)
@@ -114,11 +113,6 @@ delete_files :: proc(files: ^[dynamic]FileEntry) {
 	files^ = nil
 }
 
-move_files :: proc(src: [dynamic]FileEntry, dest: ^[dynamic]FileEntry) {
-	delete_files(dest)
-
-	dest^ = src
-}
 
 is_png :: proc(ext: string) -> bool {
 	return ext == ".png"
@@ -191,30 +185,33 @@ open_dir_or_file :: proc(
 
 		return false
 	} else {
-		log.debugf("opening directory: %v", path_to_open_temp)
-		path_to_open_abs, err := os.get_absolute_path(path_to_open_temp, context.temp_allocator)
-		if err != nil {
-			log.errorf("failed to get abs path: %v", err)
-			os.exit(1)
+		if panel == nil {
+			return false
 		}
-		loaded_files := load_directory(path_to_open_abs)
-		move_files(loaded_files, &dir_entry.files)
 
-		delete(dir_entry.path)
-		dir_entry.path = strings.clone_from(path_to_open_temp)
+		log.debugf("opening directory: %v", path_to_open_temp)
+
+		path_to_open_abs := path_to_open_temp
+		if !os.is_absolute_path(path_to_open_temp) {
+			abs_path, err := os.get_absolute_path(path_to_open_temp, context.temp_allocator)
+			if err != nil {
+				log.errorf("failed to get abs path: %v", err)
+				os.exit(1)
+			}
+			path_to_open_abs = abs_path
+		}
+
+		worker_push_read_directory(&global_worker, path_to_open_abs, panel.?.side)
 
 		dir_entry.last_click_time = 0
 		dir_entry.last_clicked_row = -1
 
-
-		if panel != nil {
-			// TODO: global state
-			global_app_config.state.selected_file = SelectedFile {
-				side  = panel.?.side,
-				index = 0,
-			}
-			panel.?.scroll_position = 0
+		// TODO: global state
+		global_app_config.state.selected_file = SelectedFile {
+			side  = panel.?.side,
+			index = 0,
 		}
+		panel.?.scroll_position = 0
 
 		return true
 	}

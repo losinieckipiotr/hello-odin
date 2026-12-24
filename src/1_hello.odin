@@ -74,15 +74,15 @@ shutdown :: proc "contextless" () {
 }
 
 _main :: proc() {
+	/* workers ******************************************************************/
+	start_worker(&global_worker)
+	defer destroy_worker(&global_worker)
+	/****************************************************************************/
+
 	/* config *******************************************************************/
 	log.debug("Loading app config")
 	app_config_init()
 	defer app_config_destroy()
-	/****************************************************************************/
-
-	/* workers ******************************************************************/
-	start_worker(&global_worker)
-	defer destroy_worker(&global_worker)
 	/****************************************************************************/
 
 	/* raylib *******************************************************************/
@@ -98,10 +98,9 @@ _main :: proc() {
 	}
 	defer AppKit.Event_removeMonitor(monitor)
 
-
 	/* business logic ***********************************************************/
 	// TODO: move to proper place
-	read_current_directories()
+	read_current_directories(&global_worker)
 	/****************************************************************************/
 
 	/* watch config *************************************************************/
@@ -153,9 +152,21 @@ handle_worker :: proc(worker: ^Worker) {
 		return
 	}
 
-	log.debugf("received result on main thread")
+	log.debug("received result on main thread")
 
-	load_image_from_result(result)
+	switch value in result {
+	case ReadDirectoryResult:
+		set_directory_to_render(value, &global_app_config.state.dirs[value.side])
+	case LoadJpegResult:
+		enter_image_mode(value.jpeg_image.image)
+		destroy_jpeg_image(value.jpeg_image)
+	case LoadPngResult:
+		enter_image_mode(value.png_image.image)
+		destory_png_image(value.png_image)
+	case LoadHeicResult:
+		enter_image_mode(value.heic_image.image)
+		destroy_heic_image(value.heic_image)
+	}
 }
 
 handle_config_events :: proc(watcher: ^fsw.Watcher_File) {
@@ -164,7 +175,7 @@ handle_config_events :: proc(watcher: ^fsw.Watcher_File) {
 	for event in events {
 		log.debugf("Config file event %v:", event)
 
-		reload_app_config()
+		reload_app_config(&global_worker)
 
 		w_w := global_app_config.window_width
 		w_h := global_app_config.window_height

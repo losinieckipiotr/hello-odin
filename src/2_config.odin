@@ -3,6 +3,7 @@ package hello
 import fsw "../vendor/odin-fsw"
 import "core:encoding/json"
 import "core:log"
+import "core:mem"
 import "core:os"
 import "core:strings"
 import "core:time"
@@ -74,6 +75,8 @@ DirectoryEntry :: struct {
 	last_clicked_row:      i32 `json:"-"`,
 	// 	Seconds, matching rl.GetTime()
 	double_click_interval: f64 `json:"-"`,
+	// allocator that should be used to free files array
+	allocator:             mem.Allocator `json:"-"`,
 }
 
 FileEntry :: struct {
@@ -225,8 +228,7 @@ def_bool :: proc(val: bool, def: bool) -> bool {
 init_directory :: proc(dir_entry: ^DirectoryEntry, loaded_dir: DirectoryEntry) {
 	dir_entry.path = def_str(loaded_dir.path, DEFAULT_STATE_PATH)
 	dir_entry.files = loaded_dir.files
-
-	// g.state.last_click_time = 0.0 // not serialized, so it's 0 by default
+	dir_entry.allocator = context.allocator
 	dir_entry.last_clicked_row = -1 // not serialized and cannot be 0 by default
 	dir_entry.double_click_interval = f64(NS.Event.doubleClickInterval()) // not serialized
 }
@@ -253,8 +255,8 @@ destroy_state :: proc(state: ^AppState) {
 }
 
 destroy_directory :: proc(dir_entry: ^DirectoryEntry) {
-	delete(dir_entry.path)
-	delete_files(&dir_entry.files)
+	delete(dir_entry.path, dir_entry.allocator)
+	delete_files(&dir_entry.files, dir_entry.allocator)
 }
 
 destroy_files :: proc(files: [dynamic]FileEntry) {
@@ -279,14 +281,15 @@ watch_config_file :: proc() -> fsw.Watcher_File {
 	return watcher
 }
 
-reload_app_config :: proc() {
+reload_app_config :: proc(worker: ^Worker) {
 	log.debugf("reload_app_config")
 
 	app_config_destroy()
+
 	config := load_app_config()
 
 	app_config_init(&config.?)
 
 	// load files (they are not serialized)
-	read_current_directories()
+	read_current_directories(worker)
 }

@@ -11,30 +11,34 @@ import "core:thread"
 
 CHANNELS_LEN :: 10
 
-Task_Data :: union {
-	LoadJpegTaskData,
-	LoadPngTaskData,
-	LoadHeicTaskData,
+Task :: union {
+	ReadDirectoryTask,
+	LoadJpegTask,
+	LoadPngTask,
+	LoadHeicTask,
 }
 
-Task_Result :: union {
+Result :: union {
+	ReadDirectoryResult,
 	LoadJpegResult,
 	LoadPngResult,
 	LoadHeicResult,
 }
 
-LoadJpegTaskData :: struct {
-	// should be deleted in worker thread
+ReadDirectoryTask :: struct {
 	path: string,
+	side: PanelSide,
 }
 
-LoadPngTaskData :: struct {
-	// should be deleted in worker thread
-	path: string,
+ReadDirectoryResult :: struct {
+	path:      string,
+	files:     [dynamic]FileEntry,
+	side:      PanelSide,
+	// allocator that should be used to free files array
+	allocator: mem.Allocator `json:"-"`,
 }
 
-LoadHeicTaskData :: struct {
-	// should be deleted in worker thread
+LoadJpegTask :: struct {
 	path: string,
 }
 
@@ -42,9 +46,18 @@ LoadJpegResult :: struct {
 	jpeg_image: JpegImage,
 }
 
+LoadPngTask :: struct {
+	path: string,
+}
+
 LoadPngResult :: struct {
 	png_image: PngImage,
 }
+
+LoadHeicTask :: struct {
+	path: string,
+}
+
 LoadHeicResult :: struct {
 	heic_image: HeicImage,
 }
@@ -58,8 +71,8 @@ Worker :: struct {
 	logger:            runtime.Logger,
 	// should not me accessed by worker_fn
 	worker_thread:     ^thread.Thread,
-	task_channel:      chan.Chan(Task_Data, .Both),
-	result_channel:    chan.Chan(Task_Result, .Both),
+	task_channel:      chan.Chan(Task, .Both),
+	result_channel:    chan.Chan(Result, .Both),
 }
 
 worker_fn :: proc(worker: ^Worker) {
@@ -80,11 +93,13 @@ worker_fn :: proc(worker: ^Worker) {
 
 		channel_opened := true
 		switch v in data {
-		case LoadJpegTaskData:
+		case ReadDirectoryTask:
+			channel_opened = handle_read_dir(v, result_channel)
+		case LoadJpegTask:
 			channel_opened = handle_jpeg(v, result_channel)
-		case LoadPngTaskData:
+		case LoadPngTask:
 			channel_opened = handle_png(v, result_channel)
-		case LoadHeicTaskData:
+		case LoadHeicTask:
 			channel_opened = handle_heic(v, result_channel)
 		}
 
@@ -101,11 +116,43 @@ worker_fn :: proc(worker: ^Worker) {
 	// returns channel's "opened" value
 	// - `true` sending message was succesfull
 	// - `false` channel is closed
-	handle_jpeg :: proc(
-		data: LoadJpegTaskData,
-		result_channel: chan.Chan(Task_Result, .Send),
+	handle_read_dir :: proc(
+		data: ReadDirectoryTask,
+		result_channel: chan.Chan(Result, .Send),
 	) -> bool {
-		log.debugf("handling jpeg task %v", data.path)
+		log.debugf("handling ReadDirectoryTask task %v", data.path)
+		defer delete(data.path)
+
+		files, ok := load_directory_on_worker(data.path)
+		if !ok {
+			// TODO: send failure?
+			// assume channel is not closed but do not send result for now
+			delete(files)
+			return true
+		}
+
+		new_path := strings.clone_from(data.path)
+		result := ReadDirectoryResult{new_path, files, data.side, context.allocator}
+
+		ok_send := chan.try_send(result_channel, result)
+		if !ok_send {
+			if chan.is_closed(result_channel) {
+				// TODO: memory leak, destory data we failed to send
+				return false
+			} else {
+				log.errorf("Failed to send result")
+				os.exit(1)
+			}
+		}
+
+		return true
+	}
+
+	// returns channel's "opened" value
+	// - `true` sending message was succesfull
+	// - `false` channel is closed
+	handle_jpeg :: proc(data: LoadJpegTask, result_channel: chan.Chan(Result, .Send)) -> bool {
+		log.debugf("handling LoadJpegTask task %v", data.path)
 		defer delete(data.path)
 
 		image, ok := load_jpeg_from_worker_thread(data.path)
@@ -129,11 +176,8 @@ worker_fn :: proc(worker: ^Worker) {
 		return true
 	}
 
-	handle_png :: proc(
-		data: LoadPngTaskData,
-		result_channel: chan.Chan(Task_Result, .Send),
-	) -> bool {
-		log.debugf("handling png task %v", data.path)
+	handle_png :: proc(data: LoadPngTask, result_channel: chan.Chan(Result, .Send)) -> bool {
+		log.debugf("handling LoadPngTask task %v", data.path)
 		defer delete(data.path)
 
 		image, ok := load_png_from_worker_thread(data.path)
@@ -157,11 +201,8 @@ worker_fn :: proc(worker: ^Worker) {
 		return true
 	}
 
-	handle_heic :: proc(
-		data: LoadHeicTaskData,
-		result_channel: chan.Chan(Task_Result, .Send),
-	) -> bool {
-		log.debugf("handling heic task %v", data.path)
+	handle_heic :: proc(data: LoadHeicTask, result_channel: chan.Chan(Result, .Send)) -> bool {
+		log.debugf("handling LoadHeicTask task %v", data.path)
 		defer delete(data.path)
 
 		image, ok := load_heic_form_worker_thread(data.path)
@@ -187,18 +228,14 @@ worker_fn :: proc(worker: ^Worker) {
 }
 
 start_worker :: proc(worker: ^Worker) {
-	task_channel, task_channel_err := chan.create(
-		chan.Chan(Task_Data),
-		CHANNELS_LEN,
-		context.allocator,
-	)
+	task_channel, task_channel_err := chan.create(chan.Chan(Task), CHANNELS_LEN, context.allocator)
 	if task_channel_err != .None {
 		log.errorf("failed to create channel: %v", task_channel_err)
 		os.exit(1)
 	}
 
 	result_channel, result_channel_error := chan.create(
-		chan.Chan(Task_Result),
+		chan.Chan(Result),
 		CHANNELS_LEN,
 		context.allocator,
 	)
@@ -250,12 +287,10 @@ destroy_worker :: proc(worker: ^Worker) {
 }
 
 worker_push_load_jpeg :: proc(worker: ^Worker, path_to_open: string) {
-	task_data := LoadJpegTaskData {
-		// note: use worker allocator to free this memory in worker
+	task_data := LoadJpegTask {
 		path = strings.clone(path_to_open, worker.allocator),
 	}
 
-	log.debug("Sending data to channel")
 	success := chan.try_send(worker.task_channel, task_data)
 	if !success {
 		// TODO: just ignore this for now
@@ -266,12 +301,10 @@ worker_push_load_jpeg :: proc(worker: ^Worker, path_to_open: string) {
 }
 
 worker_push_load_png :: proc(worker: ^Worker, path_to_open: string) {
-	task_data := LoadPngTaskData {
-		// note: use worker allocator to free this memory in worker
+	task_data := LoadPngTask {
 		path = strings.clone(path_to_open, worker.allocator),
 	}
 
-	log.debug("Sending data to channel")
 	success := chan.try_send(worker.task_channel, task_data)
 	if !success {
 		// TODO: just ignore this for now
@@ -282,12 +315,10 @@ worker_push_load_png :: proc(worker: ^Worker, path_to_open: string) {
 }
 
 worker_push_load_heic :: proc(worker: ^Worker, path_to_open: string) {
-	task_data := LoadHeicTaskData {
-		// note: use worker allocator to free this memory in worker
+	task_data := LoadHeicTask {
 		path = strings.clone(path_to_open, worker.allocator),
 	}
 
-	log.debug("Sending data to channel")
 	success := chan.try_send(worker.task_channel, task_data)
 	if !success {
 		// TODO: just ignore this for now
@@ -297,6 +328,21 @@ worker_push_load_heic :: proc(worker: ^Worker, path_to_open: string) {
 	}
 }
 
-worker_get_result :: proc(worker: ^Worker) -> (Task_Result, bool) {
+worker_push_read_directory :: proc(worker: ^Worker, path_to_read: string, side: PanelSide) {
+	task_data := ReadDirectoryTask {
+		path = strings.clone(path_to_read, worker.allocator),
+		side = side,
+	}
+
+	success := chan.try_send(worker.task_channel, task_data)
+	if !success {
+		// TODO: just ignore this for now
+		log.warn("failed to send, worker is busy?")
+		// worker does not got it so we need to free this
+		delete(task_data.path, worker.allocator)
+	}
+}
+
+worker_get_result :: proc(worker: ^Worker) -> (Result, bool) {
 	return chan.try_recv(worker.result_channel)
 }
