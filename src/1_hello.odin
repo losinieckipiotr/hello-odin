@@ -17,7 +17,7 @@ import rl "vendor:raylib"
 TRACK_MEMORY :: true
 
 LOG_LEVEL_RELEASE :: runtime.Logger_Level.Error
-LOG_LEVEL_DEBUG :: runtime.Logger_Level.Debug
+LOG_LEVEL_DEBUG :: runtime.Logger_Level.Info
 LOG_LEVEL_RAYLIB_RELEASE :: rl.TraceLogLevel.NONE
 LOG_LEVEL_RAYLIB_DEBUG :: rl.TraceLogLevel.ALL
 /******************************************************************************/
@@ -125,6 +125,8 @@ _main :: proc() {
 	}
 	/****************************************************************************/
 
+	// TODO: set scroll_to_selected_file after first loop
+
 	/* main loop ****************************************************************/
 	for !rl.WindowShouldClose() {
 		handle_worker(&global_worker)
@@ -154,9 +156,12 @@ handle_worker :: proc(worker: ^Worker) {
 
 	log.debug("received result on main thread")
 
-	switch value in result {
+	switch &value in result {
 	case ReadDirectoryResult:
 		set_directory_to_render(value, &global_app_config.state.dirs[value.side])
+	case LoadMetadataResult:
+		// note: value will be deleted after this call
+		set_metadata_from_result(&value, &global_app_config.state)
 	case LoadJpegResult:
 		enter_image_mode(value.jpeg_image.image)
 		destroy_jpeg_image(value.jpeg_image)

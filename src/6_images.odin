@@ -98,8 +98,8 @@ destroy_image_metadata :: proc(properties: CF.DictionaryRef) {
 get_image_width_and_height :: proc(
 	properties: CF.DictionaryRef,
 ) -> (
-	width: i64,
-	height: i64,
+	width: int,
+	height: int,
 	ok: bool,
 ) {
 	width = 0
@@ -125,27 +125,29 @@ get_image_width_and_height :: proc(
 	}
 
 	@(require_results)
-	get_dimention :: proc(properties: CF.DictionaryRef, dimention: ImageDimention) -> (i64, bool) {
-		width: i64 = 0
+	get_dimention :: proc(properties: CF.DictionaryRef, dimention: ImageDimention) -> (int, bool) {
+		result: int = 0
 		key := kCGImagePropertyPixelWidth if dimention == .Width else kCGImagePropertyPixelHeight
 
 		width_value := CF.DictionaryGetValue(properties, key)
 		if width_value == nil {
 			log.warn("failed to get value form dictionary")
-			return width, false
+			return result, false
 		}
 
 		if CF.GetTypeID(width_value) != CF.NumberGetTypeID() {
 			log.warn("value is not a number")
-			return width, false
+			return result, false
 		}
 
-		if !CF.NumberGetValue(CF.NumberRef(width_value), .SInt64Type, &width) {
+		result_i64: i64 = 0
+		if !CF.NumberGetValue(CF.NumberRef(width_value), .SInt64Type, &result_i64) {
 			log.warn("failed to convert value to number")
-			return width, false
+			return result, false
 		}
+		result = auto_cast result_i64
 
-		return width, true
+		return result, true
 	}
 }
 

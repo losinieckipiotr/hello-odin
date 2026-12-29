@@ -35,6 +35,35 @@ set_directory_to_render :: proc(result: ReadDirectoryResult, current_dir: ^Direc
 	current_dir.allocator = result.allocator
 }
 
+set_metadata_from_result :: proc(result: ^LoadMetadataResult, state: ^AppState) {
+	defer {
+		delete(result.path, result.allocator)
+		delete_files(&result.files, result.allocator)
+	}
+
+	log.debugf("set_metadata_from_result path: %v, side: %v", result.path, result.side)
+
+	side := result.side
+	current_dir := &state.dirs[side]
+
+	if current_dir.path != result.path {
+		log.warn("path was changed")
+		return
+	}
+
+	for image in result.files {
+		// TODO: hash map
+		// for now just linear serach
+		for &file in current_dir.files {
+			if file.is_image && file.name == image.name {
+				file.image_width = image.image_width
+				file.image_height = image.image_height
+				break
+			}
+		}
+	}
+}
+
 @(require_results)
 load_directory_on_worker :: proc(path: string) -> ([dynamic]FileEntry, bool) {
 	files := make([dynamic]FileEntry)
@@ -56,6 +85,9 @@ load_directory_on_worker :: proc(path: string) -> ([dynamic]FileEntry, bool) {
 
 	read_err: os.Error
 	entries, read_err = os.read_all_directory(dir_handle, context.allocator)
+	// TODO: check read_err!!!
+
+	reserve(&files, len(entries) + 1)
 
 	for entry in entries {
 		// skip hidden files
@@ -74,24 +106,7 @@ load_directory_on_worker :: proc(path: string) -> ([dynamic]FileEntry, bool) {
 		new_file.modified = entry.modification_time
 
 		if is_image(new_file) {
-			image_path_temp, err := os.join_path({path, entry.name}, context.temp_allocator)
-			if err != nil {
-				log.errorf("failed to join paths: %v", err)
-				os.exit(1)
-			}
-
-			properties := read_image_metadata(image_path_temp)
-			defer destroy_image_metadata(properties)
-
-			width, height, ok := get_image_width_and_height(properties)
-			if !ok {
-				log.errorf("failed to get dimentions for '%v", image_path_temp)
-				os.exit(1)
-			}
-
 			new_file.is_image = true
-			new_file.image_width = auto_cast width
-			new_file.image_height = auto_cast height
 		}
 
 		append(&files, new_file)
@@ -101,6 +116,9 @@ load_directory_on_worker :: proc(path: string) -> ([dynamic]FileEntry, bool) {
 
 	// add parent dir entry always at the beginning
 	inject_at(&files, 0, {name = strings.clone_from(".."), is_file = false})
+
+	// now we can shrink array to save memory
+	shrink(&files)
 
 	return files, true
 }
@@ -118,34 +136,29 @@ sort_entries_first_dirs_by_name_asc :: proc(a, b: FileEntry) -> bool {
 		return !a.is_file
 	}
 
-	// put images before files
-	if a.is_image != b.is_image {
-		return a.is_image
-	}
+	// TODO: how to handle async sorting?
+	// // put images before files
+	// if a.is_image != b.is_image {
+	// 	return a.is_image
+	// }
 
-	if a.is_image && b.is_image {
-		a_resolution := a.image_width * a.image_height
-		b_resulution := b.image_width * b.image_height
+	// if a.is_image && b.is_image {
+	// 	a_resolution := a.image_width * a.image_height
+	// 	b_resulution := b.image_width * b.image_height
 
-		// desc
-		return b_resulution < a_resolution
-	}
+	// 	// desc
+	// 	return b_resulution < a_resolution
+	// }
 
-	result := sort_entries_by_name_asc(a, b)
-
-	return result
+	return sort_entries_by_name_asc(a, b)
 }
 
-delete_files :: proc(files: ^[dynamic]FileEntry, allocator: mem.Allocator) {
-	for &file in files {
-		delete(file.name, allocator)
-	}
-	clear(files)
-	delete(files^)
+clone_file :: proc(file: FileEntry, allocator: mem.Allocator) -> FileEntry {
+	new_file := file
+	new_file.name = strings.clone(file.name, allocator)
 
-	files^ = nil
+	return new_file
 }
-
 
 is_png :: proc(ext: string) -> bool {
 	return ext == ".png"

@@ -87,7 +87,9 @@ FileEntry :: struct {
 
 	// image only props
 	is_image:            bool,
+	// initialized in separate task
 	image_width:         int,
+	// initialized in separate task
 	image_height:        int,
 	//////////////////////////
 	// TODO: move animation and render data to panel
@@ -209,7 +211,7 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 	init_directory(&g.state.dirs[.Left], cfg.state.dirs[.Left])
 	init_directory(&g.state.dirs[.Right], cfg.state.dirs[.Right])
 
-	g.state.scroll_to_selected_file = true
+	g.state.scroll_to_selected_file = false
 
 	log.debugf("global_cfg initialized")
 
@@ -265,11 +267,14 @@ destroy_directory :: proc(dir_entry: ^DirectoryEntry) {
 	delete_files(&dir_entry.files, dir_entry.allocator)
 }
 
-destroy_files :: proc(files: [dynamic]FileEntry) {
-	for file in files {
-		delete(file.name)
+delete_files :: proc(files: ^[dynamic]FileEntry, allocator: mem.Allocator) {
+	for &file in files {
+		delete(file.name, allocator)
 	}
-	delete(files)
+	clear(files)
+	delete(files^)
+
+	files^ = nil
 }
 
 /*
