@@ -170,8 +170,8 @@ main :: proc() {
 		bin_name := slashpath.name(binary_path)
 		out_arg := strings.concatenate({"-out:../", bin_name})
 
-		log.warnf("binary_path: %v", binary_path)
-		log.warnf("bin_name: %v", bin_name)
+		log.debugf("binary_path: %v", binary_path)
+		log.debugf("bin_name: %v", bin_name)
 
 		build_cmd := [?]string{"odin", "build", "-vet", "-debug", "-file", out_arg, file_path}
 
@@ -425,6 +425,8 @@ main :: proc() {
 	build_application :: proc(build_dir: string) -> i32 {
 		compiler_bin := "odin"
 		build_cmd := "build"
+		extra_checks := "-vet"
+		show_timings := "-show-timings"
 
 		out_arg := strings.concatenate({"-out:", APP_BIN_NAME})
 		src_arg := strings.concatenate({"../", SOURCE_FILES_DIR_NAME})
@@ -437,16 +439,31 @@ main :: proc() {
 			// TODO: make a flag for aggresive
 			// optimization := "-o:aggressive"
 			cmd_status, _ := run_cmd(
-				{compiler_bin, build_cmd, src_arg, optimization, out_arg},
+				{
+					compiler_bin,
+					build_cmd,
+					src_arg,
+					optimization,
+					out_arg,
+					extra_checks,
+					show_timings,
+				},
 				false,
 				BUILD_DIR_NAME,
 			)
 			status = cmd_status
 		} else {
 			debug_symbols := "-debug"
-			extra_checks := "-vet"
 			cmd_status, _ := run_cmd(
-				{compiler_bin, build_cmd, src_arg, debug_symbols, out_arg, extra_checks},
+				{
+					compiler_bin,
+					build_cmd,
+					src_arg,
+					debug_symbols,
+					out_arg,
+					extra_checks,
+					show_timings,
+				},
 				false,
 				BUILD_DIR_NAME,
 			)

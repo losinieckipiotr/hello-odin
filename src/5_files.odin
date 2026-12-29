@@ -68,9 +68,31 @@ load_directory_on_worker :: proc(path: string) -> ([dynamic]FileEntry, bool) {
 
 		new_file := FileEntry{}
 		new_file.name = strings.clone(entry.name)
+		// TODO: filter files and directories?
 		new_file.is_file = entry.type == os.File_Type.Regular
 		new_file.size = entry.size
 		new_file.modified = entry.modification_time
+
+		if is_image(new_file) {
+			image_path_temp, err := os.join_path({path, entry.name}, context.temp_allocator)
+			if err != nil {
+				log.errorf("failed to join paths: %v", err)
+				os.exit(1)
+			}
+
+			properties := read_image_metadata(image_path_temp)
+			defer destroy_image_metadata(properties)
+
+			width, height, ok := get_image_width_and_height(properties)
+			if !ok {
+				log.errorf("failed to get dimentions for '%v", image_path_temp)
+				os.exit(1)
+			}
+
+			new_file.is_image = true
+			new_file.image_width = auto_cast width
+			new_file.image_height = auto_cast height
+		}
 
 		append(&files, new_file)
 	}
@@ -87,20 +109,31 @@ sort_entries_by_name_asc :: proc(a, b: FileEntry) -> bool {
 	return a.name < b.name
 }
 
-sort_entries_by_name_desc :: proc(a, b: FileEntry) -> bool {
-	return a.size > b.size
-}
-
 sort_entries_first_dirs_by_name_asc :: proc(a, b: FileEntry) -> bool {
 	// put folders before files
-	// if a, b are both files / folders only then sort them by name
+	// if a, b are both files / folders only then sort them
 	if a.is_file != b.is_file {
-		// if a is file it goes first -> true
-		// if b is file b goes first -> false
+		// if a is folder it goes first -> (!is_file) -> (!false) -> true
+		// if b is folder then a is file and b goes first -> (!is_file) -> (!true) -> false
 		return !a.is_file
 	}
 
-	return sort_entries_by_name_asc(a, b)
+	// put images before files
+	if a.is_image != b.is_image {
+		return a.is_image
+	}
+
+	if a.is_image && b.is_image {
+		a_resolution := a.image_width * a.image_height
+		b_resulution := b.image_width * b.image_height
+
+		// desc
+		return b_resulution < a_resolution
+	}
+
+	result := sort_entries_by_name_asc(a, b)
+
+	return result
 }
 
 delete_files :: proc(files: ^[dynamic]FileEntry, allocator: mem.Allocator) {
@@ -151,6 +184,7 @@ open_dir_or_file :: proc(
 		log.errorf("failed to join paths: %v", err)
 		os.exit(1)
 	}
+
 
 	if entry.is_file {
 		ext := filepath.ext(entry.name)

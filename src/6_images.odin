@@ -13,11 +13,16 @@ foreign import ImageIO "system:ImageIO.framework"
 
 @(default_calling_convention = "c")
 foreign ImageIO {
+	kCGImagePropertyPixelWidth: CF.StringRef
+	kCGImagePropertyPixelHeight: CF.StringRef
+
+	kCGImageSourceCreateThumbnailFromImageAlways: CF.StringRef
+	kCGImageSourceCreateThumbnailWithTransform: CF.StringRef
+
 	CGImageSourceCreateWithURL :: proc(url: CF.URLRef, options: CF.DictionaryRef) -> rawptr ---
 	CGImageSourceGetPrimaryImageIndex :: proc(source: rawptr) -> uint ---
 	CGImageSourceCreateThumbnailAtIndex :: proc(source: rawptr, index: uint, options: CF.DictionaryRef) -> CG.ImageRef ---
-	kCGImageSourceCreateThumbnailFromImageAlways: CF.StringRef
-	kCGImageSourceCreateThumbnailWithTransform: CF.StringRef
+	CGImageSourceCopyPropertiesAtIndex :: proc(source: rawptr, index: uint, options: CF.DictionaryRef) -> CF.DictionaryRef ---
 }
 
 JpegImage :: struct {
@@ -36,6 +41,112 @@ HeicImage :: struct {
 	image:     rl.Image,
 	pixels:    []byte,
 	allocator: mem.Allocator,
+}
+
+// Caller must release the returned dictionary with CF.Release.
+//
+// Example usage:
+// ```
+// properties := read_image_metadata("/path/to/photo.heic")
+// if properties != nil {
+//    defer CF.Release(properties)
+//    CF.Show(properties) // Prints the dictionary, including available metadata.
+// }
+// ```
+// Image properties doc: https://developer.apple.com/documentation/imageio/image-properties
+read_image_metadata :: proc(path: string) -> CF.DictionaryRef {
+	if len(path) == 0 || strings.contains(path, "\x00") {
+		log.errorf("invalid image path: %q", path)
+		return nil
+	}
+
+	url := CF.URLCreateFromFileSystemRepresentation(
+		nil,
+		raw_data(path),
+		CF.Index(len(path)),
+		false,
+	)
+	if url == nil {
+		log.errorf("failed to create URL: %v", path)
+		return nil
+	}
+	defer CF.Release(url)
+
+	source := CGImageSourceCreateWithURL(url, nil)
+	if source == nil {
+		log.errorf("failed to open image: %v", path)
+		return nil
+	}
+	defer CF.Release(source)
+
+	index := CGImageSourceGetPrimaryImageIndex(source)
+	properties := CGImageSourceCopyPropertiesAtIndex(source, index, nil)
+	if properties == nil {
+		log.errorf("failed to read image properties: %v", path)
+	}
+
+	return properties
+}
+
+destroy_image_metadata :: proc(properties: CF.DictionaryRef) {
+	if properties != nil {
+		CF.Release(properties)
+	}
+}
+
+@(require_results)
+get_image_width_and_height :: proc(
+	properties: CF.DictionaryRef,
+) -> (
+	width: i64,
+	height: i64,
+	ok: bool,
+) {
+	width = 0
+	height = 0
+	ok = false
+
+	width, ok = get_dimention(properties, .Width)
+	if !ok {
+		return
+	}
+
+	height, ok = get_dimention(properties, .Height)
+	if !ok {
+		return
+	}
+
+	return
+	/****************************************************************************/
+
+	ImageDimention :: enum {
+		Width,
+		Height,
+	}
+
+	@(require_results)
+	get_dimention :: proc(properties: CF.DictionaryRef, dimention: ImageDimention) -> (i64, bool) {
+		width: i64 = 0
+		key := kCGImagePropertyPixelWidth if dimention == .Width else kCGImagePropertyPixelHeight
+
+		width_value := CF.DictionaryGetValue(properties, key)
+		if width_value == nil {
+			log.warn("failed to get value form dictionary")
+			return width, false
+		}
+
+		if CF.GetTypeID(width_value) != CF.NumberGetTypeID() {
+			log.warn("value is not a number")
+			return width, false
+		}
+
+		if !CF.NumberGetValue(CF.NumberRef(width_value), .SInt64Type, &width) {
+			log.warn("failed to convert value to number")
+			return width, false
+		}
+
+		return width, true
+	}
 }
 
 // Upload image on the main thread, then call destroy_heic_image (not rl.UnloadImage).

@@ -13,16 +13,32 @@ render_first_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) 
 }
 
 render_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
+	text: cstring
 	size := format_size(file.size, context.temp_allocator)
-	dd_mm_yyyy, hms := format_time(file.modified, context.temp_allocator)
 
-	if !file.is_file {
-		size = "--"
+	if file.is_image {
+		MEGA :: 1000 * 1000
+		resolution := f64(file.image_width * file.image_height) / MEGA
+
+		text = rl.TextFormat(
+			"| %s | %s | %d x %d = %.2f Mpx |",
+			file.name,
+			size,
+			file.image_width,
+			file.image_height,
+			resolution,
+		)
+	} else {
+		dd_mm_yyyy, hms := format_time(file.modified, context.temp_allocator)
+
+		if !file.is_file {
+			size = "--"
+		}
+
+		text = rl.TextFormat("| %s | %s | %s at %s |", file.name, size, dd_mm_yyyy, hms)
 	}
 
-	c_record_info := rl.TextFormat("| %s | %s | %s at %s |", file.name, size, dd_mm_yyyy, hms)
-
-	rl.DrawTextEx(font, c_record_info, {x, y}, f32(font_size), 0, global_palette.font)
+	rl.DrawTextEx(font, text, {x, y}, f32(font_size), 0, global_palette.font)
 }
 
 // returned values should be deleted by caller

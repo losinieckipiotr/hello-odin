@@ -84,11 +84,17 @@ FileEntry :: struct {
 	is_file:             bool,
 	size:                i64,
 	modified:            time.Time,
+
+	// image only props
+	is_image:            bool,
+	image_width:         int,
+	image_height:        int,
+	//////////////////////////
 	// TODO: move animation and render data to panel
-	hover_animation:     [2]Animation `json:"-"`,
+	hover_animation:     [2]Animation,
 	// TODO: I don't like selection animation, to remove
-	selection_animation: [2]Animation `json:"-"`,
-	last_render_frame:   [2]u64 `json:"-"`,
+	selection_animation: [2]Animation,
+	last_render_frame:   [2]u64,
 }
 
 Animation :: struct {
@@ -227,7 +233,7 @@ def_bool :: proc(val: bool, def: bool) -> bool {
 
 init_directory :: proc(dir_entry: ^DirectoryEntry, loaded_dir: DirectoryEntry) {
 	dir_entry.path = def_str(loaded_dir.path, DEFAULT_STATE_PATH)
-	dir_entry.files = loaded_dir.files
+	dir_entry.files = loaded_dir.files // should be empty because they are not serialized
 	dir_entry.allocator = context.allocator
 	dir_entry.last_clicked_row = -1 // not serialized and cannot be 0 by default
 	dir_entry.double_click_interval = f64(NS.Event.doubleClickInterval()) // not serialized
