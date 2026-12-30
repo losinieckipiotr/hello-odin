@@ -297,9 +297,20 @@ render :: proc() {
 		window_width := global_app_config.window_width
 		window_height := global_app_config.window_height
 		padding := global_app_config.padding
-		window_border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
 
-		rl.DrawRectangleLinesEx(window_border, f32(padding), global_palette.border_color)
+		border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
+		middle := window_height / 2
+		color := global_palette.border_color
+
+		// Bottom half, including the rounded corners.
+		rl.BeginScissorMode(0, middle, window_width, window_height - middle)
+		rl.DrawRectangleRoundedLinesEx(border, 0.06, 16, f32(padding), color)
+		rl.EndScissorMode()
+
+		// Straight top and upper sides.
+		rl.DrawRectangle(0, 0, window_width, padding, color)
+		rl.DrawRectangle(0, padding, padding, middle - padding, color)
+		rl.DrawRectangle(window_width - padding, padding, padding, middle - padding, color)
 	}
 	/* **************************************************************************/
 }
