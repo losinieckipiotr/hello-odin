@@ -10,7 +10,7 @@ import "core:sync/chan"
 import "core:thread"
 import "core:time"
 
-CHANNELS_LEN :: 10
+CHANNELS_LEN :: 128
 
 Task :: union {
 	ReadDirectoryTask,
@@ -42,16 +42,33 @@ ReadDirectoryResult :: struct {
 }
 
 LoadMetadataTask :: struct {
-	path:  string,
-	files: [dynamic]FileEntry,
-	side:  PanelSide,
+	path:       string,
+	metadata:   [dynamic]MetadataInfoInternal,
+	side:       PanelSide,
+	load_index: int,
+	start:      time.Tick,
+}
+
+MetadataInfo :: struct {
+	name:   string,
+	width:  int,
+	height: int,
+}
+
+MetadataInfoInternal :: struct {
+	using info: MetadataInfo,
 }
 
 LoadMetadataResult :: struct {
 	path:      string,
-	files:     [dynamic]FileEntry,
+	metadata:  MetadataInfo,
 	side:      PanelSide,
 	allocator: mem.Allocator,
+}
+
+delete_metadata_result :: proc(result: ^LoadMetadataResult) {
+	delete(result.path, result.allocator)
+	delete(result.metadata.name, result.allocator)
 }
 
 LoadJpegTask :: struct {
@@ -112,7 +129,7 @@ worker_fn :: proc(worker: ^Worker) {
 		case ReadDirectoryTask:
 			channel_opened = handle_read_dir(v, result_channel, worker)
 		case LoadMetadataTask:
-			channel_opened = handle_load_metadata(v, result_channel)
+			channel_opened = handle_load_metadata(v, result_channel, worker)
 		case LoadJpegTask:
 			channel_opened = handle_jpeg(v, result_channel)
 		case LoadPngTask:
@@ -127,6 +144,8 @@ worker_fn :: proc(worker: ^Worker) {
 
 		free_all(context.temp_allocator)
 	}
+
+	// TODO: memory leak - free queued tasks
 
 	log.debug("worker end")
 	return
@@ -159,19 +178,30 @@ worker_fn :: proc(worker: ^Worker) {
 		}
 
 		// clone data for metadata task before sending
-		image_files := make([dynamic]FileEntry, 0, len(files))
+		metadata := make([dynamic]MetadataInfoInternal, 0, len(files))
 		for file in files {
 			if file.is_image {
-				new_file := clone_file(file, context.allocator)
-				append(&image_files, new_file)
+				info := MetadataInfoInternal {
+					name   = strings.clone(file.name),
+					width  = 0,
+					height = 0,
+				}
+				append(&metadata, info)
 			}
 		}
-		shrink(&image_files)
+		shrink(&metadata)
 
-		load_metadata_task := LoadMetadataTask {
-			path  = strings.clone_from(data.path),
-			files = image_files,
-			side  = data.side,
+		load_metadata_task: LoadMetadataTask
+		has_images := len(metadata) > 0
+
+		if has_images {
+			load_metadata_task = LoadMetadataTask {
+				path       = strings.clone_from(data.path),
+				metadata   = metadata,
+				side       = data.side,
+				load_index = 0,
+				start      = time.tick_now(),
+			}
 		}
 
 		// send dir result
@@ -186,16 +216,17 @@ worker_fn :: proc(worker: ^Worker) {
 			}
 		}
 
-		// push new task to load image metadata
-		success := chan.try_send(worker.task_channel, load_metadata_task)
-		if !success {
-			if chan.is_closed(worker.task_channel) {
-				delete(load_metadata_task.path)
-				delete_files(&load_metadata_task.files, context.allocator)
-				return false
-			} else {
-				log.error("failed to send load metadata task")
-				os.exit(1)
+		if has_images {
+			// push new task to load image metadata
+			ok_send = chan.try_send(worker.task_channel, load_metadata_task)
+			if !ok_send {
+				if chan.is_closed(worker.task_channel) {
+					// TODO: memory leak, destory data we failed to send
+					return false
+				} else {
+					log.error("failed to send load metadata task")
+					os.exit(1)
+				}
 			}
 		}
 
@@ -205,17 +236,17 @@ worker_fn :: proc(worker: ^Worker) {
 	handle_load_metadata :: proc(
 		task: LoadMetadataTask,
 		result_channel: chan.Chan(Result, .Send),
+		worker: ^Worker,
 	) -> bool {
 		log.debug("handle_load_metadata")
-		path := task.path
 
-		for &file in task.files {
-			if !file.is_image {
-				log.errorf("file '%v/%v' is not an image", task.path, file.name)
-				os.exit(1)
-			}
+		next_load_index := task.load_index
+		metadata_len := len(task.metadata)
+		not_loaded := len(task.metadata)
+		for i := next_load_index; i < metadata_len; i += 1 {
+			value := &task.metadata[i]
 
-			image_path_temp, err := os.join_path({path, file.name}, context.temp_allocator)
+			image_path_temp, err := os.join_path({task.path, value.name}, context.temp_allocator)
 			if err != nil {
 				log.errorf("failed to join paths: %v", err)
 				os.exit(1)
@@ -238,28 +269,69 @@ worker_fn :: proc(worker: ^Worker) {
 				os.exit(1)
 			}
 
-			file.image_width = width
-			file.image_height = height
-		}
-
-		log.debugf("loaded all metadata for %v files", len(task.files))
-
-		result := LoadMetadataResult {
-			path      = path,
-			files     = task.files,
-			side      = task.side,
-			allocator = context.allocator,
-		}
-
-		ok_send := chan.try_send(result_channel, result)
-		if !ok_send {
-			if chan.is_closed(result_channel) {
-				// TODO: memory leak, destory data we failed to send
-				return false
-			} else {
-				log.errorf("failed to send result")
-				os.exit(1)
+			metadata := MetadataInfo {
+				name   = strings.clone(value.name),
+				width  = width,
+				height = height,
 			}
+
+			result := LoadMetadataResult {
+				path      = strings.clone(task.path),
+				metadata  = metadata,
+				side      = task.side,
+				allocator = context.allocator,
+			}
+
+			ok_send := chan.try_send(result_channel, result)
+			if !ok_send {
+				if chan.is_closed(result_channel) {
+					// TODO: memory leak, destory data we failed to send
+					return false
+				} else {
+					chan_len := chan.len(result_channel)
+					log.errorf("failed to send result, tasks in queue: %v", chan_len)
+					os.exit(1)
+				}
+			}
+
+			// for now we read only one file and yield
+			not_loaded = not_loaded - i - 1
+			next_load_index = i + 1
+			break
+		}
+
+		if not_loaded > 0 {
+			log.debugf("There is still %v metadata to load", not_loaded)
+
+			task_shallow_cpy := task
+			task_shallow_cpy.load_index = next_load_index
+
+			// re-send current task (yeld)
+			ok_send := chan.try_send(worker.task_channel, task_shallow_cpy)
+			if !ok_send {
+				if chan.is_closed(worker.task_channel) {
+					// TODO: memory leak, destory data we failed to send
+					return false
+				} else {
+					log.error("failed to send load metadata task")
+					os.exit(1)
+				}
+			}
+		} else {
+			elapsed := time.tick_since(task.start)
+			log.infof(
+				"all metadata loaded for: '%v', it took: %v ms",
+				task.path,
+				time.duration_milliseconds(elapsed),
+			)
+
+			delete(task.path)
+
+			for &value in task.metadata {
+				delete(value.name)
+			}
+
+			delete(task.metadata)
 		}
 
 		return true
@@ -469,4 +541,8 @@ worker_push_read_directory :: proc(worker: ^Worker, path_to_read: string, side: 
 
 worker_get_result :: proc(worker: ^Worker) -> (Result, bool) {
 	return chan.try_recv(worker.result_channel)
+}
+
+worker_get_result_len :: proc(worker: ^Worker) -> int {
+	return chan.len(worker.result_channel)
 }

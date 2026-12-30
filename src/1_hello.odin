@@ -16,7 +16,7 @@ import rl "vendor:raylib"
 // DEBUGGER :: true // TODO: start debugger from src
 TRACK_MEMORY :: true
 
-LOG_LEVEL_RELEASE :: runtime.Logger_Level.Error
+LOG_LEVEL_RELEASE :: runtime.Logger_Level.Warning
 LOG_LEVEL_DEBUG :: runtime.Logger_Level.Info
 LOG_LEVEL_RAYLIB_RELEASE :: rl.TraceLogLevel.NONE
 LOG_LEVEL_RAYLIB_DEBUG :: rl.TraceLogLevel.ALL
@@ -146,31 +146,31 @@ _main :: proc() {
 // here? We probably should make state machine... We also don't know if pushed
 // task was lost. We need to implement some bookkeeping for that
 handle_worker :: proc(worker: ^Worker) {
-	// TODO: dry queue
-	// results := [dynamic]Task_Result{}
+	for {
+		results_in_queue := worker_get_result_len(worker)
+		if results_in_queue == 0 {
+			return
+		}
+		result, _ := worker_get_result(worker)
 
-	result, ok := worker_get_result(worker)
-	if !ok {
-		return
-	}
+		log.debugf("received result on main thread, results in queue: %v", results_in_queue)
 
-	log.debug("received result on main thread")
-
-	switch &value in result {
-	case ReadDirectoryResult:
-		set_directory_to_render(value, &global_app_config.state.dirs[value.side])
-	case LoadMetadataResult:
-		// note: value will be deleted after this call
-		set_metadata_from_result(&value, &global_app_config.state)
-	case LoadJpegResult:
-		enter_image_mode(value.jpeg_image.image)
-		destroy_jpeg_image(value.jpeg_image)
-	case LoadPngResult:
-		enter_image_mode(value.png_image.image)
-		destory_png_image(value.png_image)
-	case LoadHeicResult:
-		enter_image_mode(value.heic_image.image)
-		destroy_heic_image(value.heic_image)
+		switch &value in result {
+		case ReadDirectoryResult:
+			set_directory_to_render(value, &global_app_config.state.dirs[value.side])
+		case LoadMetadataResult:
+			set_metadata_from_result(value, &global_app_config.state)
+			delete_metadata_result(&value)
+		case LoadJpegResult:
+			enter_image_mode(value.jpeg_image.image)
+			destroy_jpeg_image(value.jpeg_image)
+		case LoadPngResult:
+			enter_image_mode(value.png_image.image)
+			destory_png_image(value.png_image)
+		case LoadHeicResult:
+			enter_image_mode(value.heic_image.image)
+			destroy_heic_image(value.heic_image)
+		}
 	}
 }
 

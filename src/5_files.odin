@@ -3,7 +3,6 @@ package hello
 import "core:c/libc"
 import "core:fmt"
 import "core:log"
-import "core:mem"
 import "core:os"
 import "core:path/filepath"
 import "core:slice"
@@ -35,31 +34,25 @@ set_directory_to_render :: proc(result: ReadDirectoryResult, current_dir: ^Direc
 	current_dir.allocator = result.allocator
 }
 
-set_metadata_from_result :: proc(result: ^LoadMetadataResult, state: ^AppState) {
-	defer {
-		delete(result.path, result.allocator)
-		delete_files(&result.files, result.allocator)
-	}
-
+set_metadata_from_result :: proc(result: LoadMetadataResult, state: ^AppState) {
 	log.debugf("set_metadata_from_result path: %v, side: %v", result.path, result.side)
 
 	side := result.side
 	current_dir := &state.dirs[side]
 
 	if current_dir.path != result.path {
+		// TODO: add mechanism for canceling tasks
 		log.warn("path was changed")
 		return
 	}
 
-	for image in result.files {
-		// TODO: hash map
-		// for now just linear serach
-		for &file in current_dir.files {
-			if file.is_image && file.name == image.name {
-				file.image_width = image.image_width
-				file.image_height = image.image_height
-				break
-			}
+	// TODO: hash map
+	// for now just linear serach
+	for &file in current_dir.files {
+		if file.is_image && file.name == result.metadata.name {
+			file.image_width = result.metadata.width
+			file.image_height = result.metadata.height
+			break
 		}
 	}
 }
@@ -153,12 +146,6 @@ sort_entries_first_dirs_by_name_asc :: proc(a, b: FileEntry) -> bool {
 	return sort_entries_by_name_asc(a, b)
 }
 
-clone_file :: proc(file: FileEntry, allocator: mem.Allocator) -> FileEntry {
-	new_file := file
-	new_file.name = strings.clone(file.name, allocator)
-
-	return new_file
-}
 
 is_png :: proc(ext: string) -> bool {
 	return ext == ".png"

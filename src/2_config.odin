@@ -271,9 +271,8 @@ delete_files :: proc(files: ^[dynamic]FileEntry, allocator: mem.Allocator) {
 	for &file in files {
 		delete(file.name, allocator)
 	}
-	clear(files)
-	delete(files^)
 
+	delete(files^)
 	files^ = nil
 }
 
