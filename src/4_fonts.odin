@@ -1,23 +1,72 @@
 package hello
 
 import "core:c"
-import "core:nbio"
 import "core:strings"
 import CF "core:sys/darwin/CoreFoundation"
 import CT "core:sys/darwin/CoreText"
 import rl "vendor:raylib"
+
+// TODO: validate if codepoint is loaded example:
+// font_has_codepoint :: proc(font: rl.Font, cp: rune) -> bool {
+//     for i in 0 ..< int(font.glyphCount) {
+//         if font.glyphs[i].value == cp {
+//             return true
+//         }
+//     }
+//     return false
+// }
+
+FONT_ASCII_START :: 32
+FONT_ASCII_END :: 126
+FONT_ASCII_COUNT :: FONT_ASCII_END - FONT_ASCII_START + 1
+FONT_POLISH_CODEPOINTS :: [?]rune {
+	'ą',
+	'ć',
+	'ę',
+	'ł',
+	'ń',
+	'ó',
+	'ś',
+	'ź',
+	'ż',
+	'Ą',
+	'Ć',
+	'Ę',
+	'Ł',
+	'Ń',
+	'Ó',
+	'Ś',
+	'Ź',
+	'Ż',
+}
+POLISH_FONT_LEN :: FONT_ASCII_COUNT + len(FONT_POLISH_CODEPOINTS)
+
+get_font_codepoints_with_polish :: proc() -> [POLISH_FONT_LEN]rune {
+	codepoints: [FONT_ASCII_COUNT + len(FONT_POLISH_CODEPOINTS)]rune
+
+	for cp in FONT_ASCII_START ..= FONT_ASCII_END {
+		codepoints[cp - FONT_ASCII_START] = rune(cp)
+	}
+
+	for cp, i in FONT_POLISH_CODEPOINTS {
+		codepoints[FONT_ASCII_COUNT + i] = cp
+	}
+
+	return codepoints
+}
 
 /*
 font should be unloaded with `rl.UnloadFont`
 */
 font_load_roboto :: proc(font_size: i32) -> rl.Font {
 	scale := get_font_scale()
+	codepoints := get_font_codepoints_with_polish()
 
 	roboto_font := rl.LoadFontEx(
 		"resources/Roboto-Regular.ttf",
 		c.int(f32(font_size) * scale),
-		nil,
-		0,
+		raw_data(codepoints[:]),
+		i32(len(codepoints)),
 	)
 
 	rl.SetTextureFilter(roboto_font.texture, .BILINEAR)
@@ -26,43 +75,9 @@ font_load_roboto :: proc(font_size: i32) -> rl.Font {
 }
 
 /*
-Font is loaded to global variable `global_font`. It should be unloaded with `rl.UnloadFont`.
-*/
-font_load_roboto_nb :: proc(font_size: i32) {
-	nbio.read_entire_file(
-		"resources/Roboto-Regular.ttf",
-		new_clone(font_size),
-		proc(user_data: rawptr, data: []byte, err: nbio.Read_Entire_File_Error) {
-			font_size := (^i32)(user_data)
-			defer free(user_data)
-
-			length := i32(len(data))
-			defer delete(data)
-
-			scale := get_font_scale()
-			font_size_scaled := i32(f32(font_size^) * scale)
-
-			font := rl.LoadFontFromMemory(
-				".ttf",
-				raw_data((data)),
-				length,
-				font_size_scaled,
-				nil,
-				0,
-			)
-			rl.SetTextureFilter(font.texture, .BILINEAR)
-
-			global_font = font
-		},
-	)
-}
-
-/*
 font should be unloaded with `rl.UnloadFont`
 */
 font_load_courier :: proc(font_size: i32) -> rl.Font {
-	scale := get_font_scale()
-
 	name := CF.StringCreateWithCString(
 		nil,
 		"Courier New",
@@ -88,7 +103,15 @@ font_load_courier :: proc(font_size: i32) -> rl.Font {
 	assert(ok)
 	defer delete(font_path)
 
-	font := rl.LoadFontEx(font_path, c.int(f32(font_size) * scale), nil, 0)
+	scale := get_font_scale()
+	codepoints := get_font_codepoints_with_polish()
+
+	font := rl.LoadFontEx(
+		font_path,
+		c.int(f32(font_size) * scale),
+		raw_data(codepoints[:]),
+		i32(len(codepoints)),
+	)
 
 	rl.SetTextureFilter(font.texture, .BILINEAR)
 
@@ -100,8 +123,6 @@ font_load_courier :: proc(font_size: i32) -> rl.Font {
 font should be unloaded with `rl.UnloadFont`
 */
 font_load_default_system :: proc(font_size: i32) -> rl.Font {
-	scale := get_font_scale()
-
 	ct_font := CT.FontCreateUIFontForLanguage(.System, 16, nil)
 	defer CF.Release(ct_font)
 
@@ -109,7 +130,15 @@ font_load_default_system :: proc(font_size: i32) -> rl.Font {
 	assert(ok)
 	defer delete(font_path)
 
-	system_font := rl.LoadFontEx(font_path, c.int(f32(font_size) * scale), nil, 0)
+	scale := get_font_scale()
+	codepoints := get_font_codepoints_with_polish()
+
+	system_font := rl.LoadFontEx(
+		font_path,
+		c.int(f32(font_size) * scale),
+		raw_data(codepoints[:]),
+		i32(len(codepoints)),
+	)
 
 	rl.SetTextureFilter(system_font.texture, .BILINEAR)
 

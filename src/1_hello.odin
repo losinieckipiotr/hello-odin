@@ -116,8 +116,9 @@ _main :: proc() {
 
 	/* font *********************************************************************/
 	log.debug("load font")
-	// font_load_roboto_nb(global_app_config.font_size)
+	// global_font = font_load_roboto(global_app_config.font_size)
 	global_font = font_load_default_system(global_app_config.font_size)
+	// global_font = font_load_courier(global_app_config.font_size)
 	defer {
 		if global_font != nil {
 			rl.UnloadFont(global_font.?)
