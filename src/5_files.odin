@@ -156,7 +156,7 @@ is_jpeg :: proc(ext: string) -> bool {
 }
 
 is_heic :: proc(ext: string) -> bool {
-	return ext == ".heic"
+	return ext == ".heic" || ext == ".avif"
 }
 
 is_image :: proc(file: FileEntry) -> bool {
