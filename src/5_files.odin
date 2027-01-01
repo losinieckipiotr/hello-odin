@@ -41,17 +41,17 @@ set_metadata_from_result :: proc(result: LoadMetadataResult, state: ^AppState) {
 	current_dir := &state.dirs[side]
 
 	if current_dir.path != result.path {
-		// TODO: add mechanism for canceling tasks
-		log.warn("path was changed")
+		log.debugf("path was changed")
 		return
 	}
 
 	// TODO: hash map
 	// for now just linear serach
 	for &file in current_dir.files {
-		if file.is_image && file.name == result.metadata.name {
+		if file.is_image && !file.image_metadata_loaded && file.name == result.name {
 			file.image_width = result.metadata.width
 			file.image_height = result.metadata.height
+			file.image_metadata_loaded = true
 			break
 		}
 	}

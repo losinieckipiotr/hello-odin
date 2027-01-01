@@ -88,23 +88,22 @@ DirectoryEntry :: struct {
 }
 
 FileEntry :: struct {
-	name:                string,
-	is_file:             bool,
-	size:                i64,
-	modified:            time.Time,
+	name:                  string,
+	is_file:               bool,
+	size:                  i64,
+	modified:              time.Time,
 
 	// image only props
-	is_image:            bool,
-	// initialized in separate task
-	image_width:         int,
-	// initialized in separate task
-	image_height:        int,
+	is_image:              bool,
+	image_metadata_loaded: bool,
+	image_width:           int,
+	image_height:          int,
 	//////////////////////////
 	// TODO: move animation and render data to panel
-	hover_animation:     [2]Animation,
+	hover_animation:       [2]Animation,
 	// TODO: I don't like selection animation, to remove
-	selection_animation: [2]Animation,
-	last_render_frame:   [2]u64,
+	selection_animation:   [2]Animation,
+	last_render_frame:     [2]u64,
 }
 
 Animation :: struct {
@@ -125,7 +124,7 @@ load_app_config :: proc() -> Maybe(App_Config) {
 		return nil
 	}
 
-	log.info("loading config form disc")
+	log.debug("loading config form disc")
 	data, read_err := os.read_entire_file(CONFIG_FILE_NAME, context.allocator)
 	if read_err != nil {
 		log.error("Failed to read", CONFIG_FILE_NAME)

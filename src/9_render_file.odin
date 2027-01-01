@@ -16,7 +16,7 @@ render_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
 	text: cstring
 	size := format_size(file.size, context.temp_allocator)
 
-	if file.is_image {
+	if file.is_image && file.image_metadata_loaded {
 		MEGA :: 1000 * 1000
 		resolution := f64(file.image_width * file.image_height) / MEGA
 

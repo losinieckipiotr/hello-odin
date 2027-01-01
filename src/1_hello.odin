@@ -156,12 +156,36 @@ handle_worker :: proc(worker: ^Worker) {
 
 		log.debugf("received result on main thread, results in queue: %v", results_in_queue)
 
+		// TODO: measure how long it takes to load metadata for whole dir
+
+		load_metadata_for_dir :: proc(dir: DirectoryEntry, side: PanelSide) {
+			for file in dir.files {
+				if file.is_image {
+					if !file.image_metadata_loaded {
+						worker_push_load_metadata_for_file(
+							&global_worker,
+							dir.path,
+							file.name,
+							side,
+						)
+						break
+					}
+				}
+			}
+		}
+
 		switch &value in result {
 		case ReadDirectoryResult:
-			set_directory_to_render(value, &global_app_config.state.dirs[value.side])
+			current_dir := &global_app_config.state.dirs[value.side]
+			set_directory_to_render(value, current_dir)
+
+			load_metadata_for_dir(current_dir^, value.side)
 		case LoadMetadataResult:
 			set_metadata_from_result(value, &global_app_config.state)
-			delete_metadata_result(&value)
+			defer delete_metadata_result(&value)
+
+			current_dir := global_app_config.state.dirs[value.side]
+			load_metadata_for_dir(current_dir, value.side)
 		case LoadJpegResult:
 			enter_image_mode(value.jpeg_image.image)
 			destroy_jpeg_image(value.jpeg_image)
