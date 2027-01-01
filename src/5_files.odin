@@ -252,8 +252,8 @@ file_name_less :: proc(a, b: FileEntry) -> bool {
 }
 
 image_resolution_less :: proc(a, b: FileEntry) -> bool {
-	a_resolution := a.image_width * a.image_height
-	b_resulution := b.image_width * b.image_height
+	a_resolution := a.image_metadata_loaded ? a.image_width * a.image_height : max(int)
+	b_resulution := b.image_metadata_loaded ? b.image_width * b.image_height : max(int)
 
 	return a_resolution < b_resulution
 }
