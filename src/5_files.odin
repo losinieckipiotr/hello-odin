@@ -167,10 +167,12 @@ sort_by_name :: proc(folders_slice: []FileEntry, files_slice: []FileEntry, rever
 	if reverse {
 		slice.reverse_sort_by(folders_slice, file_name_less)
 		slice.sort_by_cmp(folders_slice, parent_folder_first_cmp)
+
 		slice.reverse_sort_by(files_slice, file_name_less)
 	} else {
 		slice.sort_by(folders_slice, file_name_less)
 		slice.sort_by_cmp(folders_slice, parent_folder_first_cmp)
+
 		slice.sort_by(files_slice, file_name_less)
 	}
 }
@@ -179,8 +181,10 @@ sort_by_resolution :: proc(folders_slice: []FileEntry, files_slice: []FileEntry,
 	// sort folders
 	if reverse {
 		slice.reverse_sort_by(folders_slice, file_name_less)
+		slice.sort_by_cmp(folders_slice, parent_folder_first_cmp)
 	} else {
 		slice.sort_by(folders_slice, file_name_less)
+		slice.sort_by_cmp(folders_slice, parent_folder_first_cmp)
 	}
 
 	// sort images first
@@ -234,15 +238,13 @@ images_first_cmp :: proc(a, b: FileEntry) -> slice.Ordering {
 }
 
 parent_folder_first_cmp :: proc(a, b: FileEntry) -> slice.Ordering {
-	if a.name != b.name {
-		if a.name == ".." {
-			return slice.Ordering.Less
-		} else {
-			return slice.Ordering.Greater
-		}
+	if a.name == ".." && b.name != ".." {
+		return .Less
 	}
-
-	return slice.Ordering.Equal
+	if a.name != ".." && b.name == ".." {
+		return .Greater
+	}
+	return .Equal
 }
 
 file_name_less :: proc(a, b: FileEntry) -> bool {
