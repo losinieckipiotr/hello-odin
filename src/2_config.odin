@@ -54,13 +54,21 @@ PanelSide :: enum {
 	Right,
 }
 
+SortMode :: enum {
+	NameAsc       = 0,
+	NameDsc       = 1,
+	ResolutionAsc = 2,
+	ResolutionDsc = 3,
+}
+
 AppState :: struct {
-	image_mode:              bool,
-	image_texture:           rl.Texture2D,
+	image_mode:              bool `json:"-"`,
+	image_texture:           rl.Texture2D `json:"-"`,
 	show_hidden_files:       bool,
 	dirs:                    [PanelSide]DirectoryEntry,
 	selected_file:           SelectedFile,
-	scroll_to_selected_file: bool,
+	sort_mode:               SortMode,
+	scroll_to_selected_file: bool `json:"-"`,
 }
 
 SelectedFile :: struct {
@@ -203,11 +211,12 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 
 	init_palette()
 
-	g.state.show_hidden_files = def_bool(cfg.state.image_mode, false)
+	// g.state.image_mode = false
 	// g.state.image_texture = {}
 	g.state.show_hidden_files = def_bool(cfg.state.show_hidden_files, false)
 
 	g.state.selected_file = cfg.state.selected_file
+	g.state.sort_mode = cfg.state.sort_mode
 	init_directory(&g.state.dirs[.Left], cfg.state.dirs[.Left])
 	init_directory(&g.state.dirs[.Right], cfg.state.dirs[.Right])
 

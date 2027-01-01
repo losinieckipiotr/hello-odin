@@ -31,10 +31,14 @@ Result :: union {
 ReadDirectoryTask :: struct {
 	path: string,
 	side: PanelSide,
+	// TODO
+	// sort_mode: SortMode,
 }
 
 ReadDirectoryResult :: struct {
 	path:      string,
+	// TODO
+	// sort_mode: SortMode,
 	files:     [dynamic]FileEntry,
 	side:      PanelSide,
 	// allocator that should be used to free files array
@@ -169,9 +173,14 @@ worker_fn :: proc(worker: ^Worker) {
 			return true
 		}
 
+		// TODO: we can't sort here, we don't have resolutions...
+		// files_slice := files[:]
+		// sort_files(files[:], data.sort_mode)
 
 		result := ReadDirectoryResult {
 			path      = strings.clone_from(data.path),
+			// TODO
+			// sort_mode = data.sort_mode,
 			files     = files,
 			side      = data.side,
 			allocator = context.allocator,
@@ -482,6 +491,23 @@ destroy_worker :: proc(worker: ^Worker) {
 	tlsf.destroy(&worker.control_allocator)
 }
 
+worker_push_read_directory :: proc(worker: ^Worker, path_to_read: string, side: PanelSide) {
+	task_data := ReadDirectoryTask {
+		path = strings.clone(path_to_read, worker.allocator),
+		side = side,
+		// TODO
+		// sort_mode = .ResolutionAsc,
+	}
+
+	success := chan.try_send(worker.task_channel, task_data)
+	if !success {
+		// TODO: just ignore this for now
+		log.warn("failed to send, worker is busy?")
+		// worker does not got it so we need to free this
+		delete(task_data.path, worker.allocator)
+	}
+}
+
 worker_push_load_jpeg :: proc(worker: ^Worker, path_to_open: string) {
 	task_data := LoadJpegTask {
 		path = strings.clone(path_to_open, worker.allocator),
@@ -513,21 +539,6 @@ worker_push_load_png :: proc(worker: ^Worker, path_to_open: string) {
 worker_push_load_heic :: proc(worker: ^Worker, path_to_open: string) {
 	task_data := LoadHeicTask {
 		path = strings.clone(path_to_open, worker.allocator),
-	}
-
-	success := chan.try_send(worker.task_channel, task_data)
-	if !success {
-		// TODO: just ignore this for now
-		log.warn("failed to send, worker is busy?")
-		// worker does not got it so we need to free this
-		delete(task_data.path, worker.allocator)
-	}
-}
-
-worker_push_read_directory :: proc(worker: ^Worker, path_to_read: string, side: PanelSide) {
-	task_data := ReadDirectoryTask {
-		path = strings.clone(path_to_read, worker.allocator),
-		side = side,
 	}
 
 	success := chan.try_send(worker.task_channel, task_data)

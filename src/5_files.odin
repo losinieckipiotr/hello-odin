@@ -105,7 +105,7 @@ load_directory_on_worker :: proc(path: string) -> ([dynamic]FileEntry, bool) {
 		append(&files, new_file)
 	}
 
-	slice.sort_by(files[:], sort_entries_first_dirs_by_name_asc)
+	// slice.sort_by(files[:], sort_entries_first_dirs_by_name_asc)
 
 	// add parent dir entry always at the beginning
 	inject_at(&files, 0, {name = strings.clone_from(".."), is_file = false})
@@ -116,34 +116,144 @@ load_directory_on_worker :: proc(path: string) -> ([dynamic]FileEntry, bool) {
 	return files, true
 }
 
-sort_entries_by_name_asc :: proc(a, b: FileEntry) -> bool {
+find_first_file :: proc(files: []FileEntry) -> int {
+	for file, index in files {
+		if file.is_file {
+			return index
+		}
+	}
+
+	return -1
+}
+
+find_first_not_image :: proc(files: []FileEntry) -> int {
+	for file, index in files {
+		if !file.is_image {
+			return index
+		}
+	}
+
+	return -1
+}
+
+sort_files :: proc(files: []FileEntry, mode: SortMode) {
+	slice.sort_by_cmp(files, folders_first_cmp)
+	first_file_index := find_first_file(files)
+
+	folders_slice, files_slice: []FileEntry
+
+	if first_file_index == -1 {
+		folders_slice = files
+		files_slice = files[0:0]
+		assert(len(files_slice) == 0)
+	} else {
+		folders_slice = files[:first_file_index]
+		files_slice = files[first_file_index:]
+	}
+
+	switch mode {
+	case .NameAsc:
+		sort_by_name(folders_slice, files_slice, false)
+	case .NameDsc:
+		sort_by_name(folders_slice, files_slice, true)
+	case .ResolutionAsc:
+		sort_by_resolution(folders_slice, files_slice, false)
+	case .ResolutionDsc:
+		sort_by_resolution(folders_slice, files_slice, true)
+	}
+}
+
+sort_by_name :: proc(folders_slice: []FileEntry, files_slice: []FileEntry, reverse: bool) {
+	if reverse {
+		slice.reverse_sort_by(folders_slice, file_name_less)
+		slice.sort_by_cmp(folders_slice, parent_folder_first_cmp)
+		slice.reverse_sort_by(files_slice, file_name_less)
+	} else {
+		slice.sort_by(folders_slice, file_name_less)
+		slice.sort_by_cmp(folders_slice, parent_folder_first_cmp)
+		slice.sort_by(files_slice, file_name_less)
+	}
+}
+
+sort_by_resolution :: proc(folders_slice: []FileEntry, files_slice: []FileEntry, reverse: bool) {
+	// sort folders
+	if reverse {
+		slice.reverse_sort_by(folders_slice, file_name_less)
+	} else {
+		slice.sort_by(folders_slice, file_name_less)
+	}
+
+	// sort images first
+	slice.sort_by_cmp(files_slice, images_first_cmp)
+	first_not_image_index := find_first_not_image(files_slice)
+
+	images_slice, not_image_slice: []FileEntry
+
+	if first_not_image_index == -1 {
+		images_slice = files_slice
+		not_image_slice = files_slice[0:0]
+		assert(len(not_image_slice) == 0)
+	} else {
+		images_slice = files_slice[:first_not_image_index]
+		not_image_slice = files_slice[first_not_image_index:]
+	}
+
+	if reverse {
+		slice.reverse_sort_by(images_slice, file_name_less)
+		slice.reverse_sort_by(images_slice, image_resolution_less)
+		slice.reverse_sort_by(not_image_slice, file_name_less)
+	} else {
+		slice.sort_by(images_slice, file_name_less)
+		slice.sort_by(images_slice, image_resolution_less)
+		slice.sort_by(not_image_slice, file_name_less)
+	}
+}
+
+folders_first_cmp :: proc(a, b: FileEntry) -> slice.Ordering {
+	if a.is_file != b.is_file {
+		if a.is_file {
+			return slice.Ordering.Greater
+		} else {
+			return slice.Ordering.Less
+		}
+	}
+
+	return slice.Ordering.Equal
+}
+
+images_first_cmp :: proc(a, b: FileEntry) -> slice.Ordering {
+	if a.is_image != b.is_image {
+		if a.is_image {
+			return slice.Ordering.Less
+		} else {
+			return slice.Ordering.Greater
+		}
+	}
+
+	return slice.Ordering.Equal
+}
+
+parent_folder_first_cmp :: proc(a, b: FileEntry) -> slice.Ordering {
+	if a.name != b.name {
+		if a.name == ".." {
+			return slice.Ordering.Less
+		} else {
+			return slice.Ordering.Greater
+		}
+	}
+
+	return slice.Ordering.Equal
+}
+
+file_name_less :: proc(a, b: FileEntry) -> bool {
 	return a.name < b.name
 }
 
-sort_entries_first_dirs_by_name_asc :: proc(a, b: FileEntry) -> bool {
-	// put folders before files
-	// if a, b are both files / folders only then sort them
-	if a.is_file != b.is_file {
-		// if a is folder it goes first -> (!is_file) -> (!false) -> true
-		// if b is folder then a is file and b goes first -> (!is_file) -> (!true) -> false
-		return !a.is_file
-	}
+image_resolution_less :: proc(a, b: FileEntry) -> bool {
+	a_resolution := a.image_width * a.image_height
+	b_resulution := b.image_width * b.image_height
 
-	// TODO: how to handle async sorting?
-	// // put images before files
-	// if a.is_image != b.is_image {
-	// 	return a.is_image
-	// }
-
-	// if a.is_image && b.is_image {
-	// 	a_resolution := a.image_width * a.image_height
-	// 	b_resulution := b.image_width * b.image_height
-
-	// 	// desc
-	// 	return b_resulution < a_resolution
-	// }
-
-	return sort_entries_by_name_asc(a, b)
+	return a_resolution < b_resulution
 }
 
 

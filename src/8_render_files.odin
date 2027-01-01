@@ -16,7 +16,10 @@ render_files :: proc(
 	padding_x: i32,
 	padding_y: i32,
 ) {
-	files := &dir_entry.files
+	files := dir_entry.files[:]
+	// TODO: sorting should be done in worker
+	sort_files(files, global_app_config.state.sort_mode)
+
 	stripe_height := i32(font_size + (font_size / 2)) + padding_y
 	entries_len := len(files)
 	content_height := f64(stripe_height) * f64(entries_len)
@@ -32,8 +35,6 @@ render_files :: proc(
 	if handle_keyboard_input(panel, dir_entry, stripe_x, offset, stripe_height) {
 		return
 	}
-	// TODO: AI PUT IT HERE - to review
-	offset = i32(panel_get_scroll_position(panel)) + panel_rect.panel_y
 
 	/* rendering file entries in a loop *****************************************/
 	for &file, index in files {
