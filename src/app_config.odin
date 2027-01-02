@@ -72,6 +72,8 @@ AppState :: struct {
   selected_file:           SelectedFile,
   sort_mode:               SortMode,
   scroll_to_selected_file: bool `json:"-"`,
+  // TODO: should have separate memory pool to simplify deallocation
+  files_metadata_cache:    map[string]Metadata `json:"-"`,
 }
 
 SelectedFile :: struct {
@@ -90,25 +92,31 @@ DirectoryEntry :: struct {
   allocator:             mem.Allocator `json:"-"`,
 }
 
-FileEntry :: struct {
-  name:                   string,
-  is_file:                bool,
-  size:                   i64,
-  modified:               time.Time,
+FileFlags :: enum {
+  FILE,
+  IMAGE,
+  IMAGE_METADATA_LOADING,
+  IMAGE_METADATA_LOADED,
+}
+FileFlagsSet :: bit_set[FileFlags]
 
-  // image only props
-  is_image:               bool,
-  image_metadata_loading: bool,
-  image_metadata_loaded:  bool,
-  image_width:            int,
-  image_height:           int,
-  image_time:             time.Time,
-  //////////////////////////
+FileEntry :: struct {
+  name:                string,
+  size:                i64,
+  modified:            time.Time,
+  flags:               FileFlagsSet,
+  image_metadata:      Metadata,
   // TODO: move animation and render data to panel
-  hover_animation:        [2]Animation,
+  hover_animation:     [2]Animation,
   // TODO: I don't like selection animation, to remove
-  selection_animation:    [2]Animation,
-  last_render_frame:      [2]u64,
+  selection_animation: [2]Animation,
+  last_render_frame:   [2]u64,
+}
+
+Metadata :: struct {
+  width:      int,
+  height:     int,
+  image_time: time.Time,
 }
 
 Animation :: struct {
@@ -284,10 +292,15 @@ app_config_destroy :: proc() {
 }
 
 destroy_state :: proc(state: ^AppState) {
+  unload_texture()
+
   destroy_directory(&state.dirs[.Left])
   destroy_directory(&state.dirs[.Right])
 
-  unload_texture()
+  for key, _ in state.files_metadata_cache {
+    delete(key)
+  }
+  delete(state.files_metadata_cache)
 }
 
 destroy_directory :: proc(dir_entry: ^DirectoryEntry) {

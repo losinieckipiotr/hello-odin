@@ -155,7 +155,12 @@ _main :: proc() {
         loading_files := slice.count_proc(
           dir.files[:],
           proc(file: FileEntry) -> bool {
-            return file.is_image && file.image_metadata_loading
+            if FileFlags.IMAGE in file.flags &&
+               FileFlags.IMAGE_METADATA_LOADING in file.flags {
+              return true
+            } else {
+              return false
+            }
           },
         )
 
@@ -167,10 +172,11 @@ _main :: proc() {
             break
           }
 
-          if file.is_image &&
-             !file.image_metadata_loaded &&
-             !file.image_metadata_loading {
-            file.image_metadata_loading = true
+          if FileFlags.IMAGE in file.flags &&
+             FileFlags.IMAGE_METADATA_LOADING not_in file.flags &&
+             FileFlags.IMAGE_METADATA_LOADED not_in file.flags {
+
+            file.flags += {.IMAGE_METADATA_LOADING}
 
             append(&tasks_to_push, file.name)
 
@@ -194,7 +200,8 @@ _main :: proc() {
           all_metadata_loaded := true
 
           for file in dir.files {
-            if file.is_image && !file.image_metadata_loaded {
+            if FileFlags.IMAGE in file.flags &&
+               FileFlags.IMAGE_METADATA_LOADED not_in file.flags {
               all_metadata_loaded = false
               break
             }
@@ -217,6 +224,11 @@ _main :: proc() {
       case ReadDirectoryResult:
         current_dir := &global_app_config.state.dirs[value.side]
         set_directory_to_render(value, current_dir)
+
+        load_metadata_from_cache(
+          current_dir,
+          global_app_config.state.files_metadata_cache,
+        )
 
         global_load_metadata_start[value.side] = time.tick_now()
         load_metadata_for_dir(current_dir^, value.side)

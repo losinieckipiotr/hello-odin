@@ -37,6 +37,34 @@ set_directory_to_render :: proc(
   current_dir.allocator = result.allocator
 }
 
+load_metadata_from_cache :: proc(
+  current_dir: ^DirectoryEntry,
+  files_metadata_cache: map[string]Metadata,
+) {
+  files := current_dir.files
+
+  for &file in files {
+    if FileFlags.IMAGE in file.flags {
+      key := strings.join(
+        {current_dir.path, file.name},
+        "/",
+        context.temp_allocator,
+      )
+      metadata, ok := files_metadata_cache[key]
+      if ok {
+        // TODO: check mtime
+        log.debugf("cache hit %v", key)
+
+        file.image_metadata = metadata
+        file.flags += {.IMAGE_METADATA_LOADED}
+        file.flags -= {.IMAGE_METADATA_LOADING}
+      } else {
+        log.debugf("cache miss %v", key)
+      }
+    }
+  }
+}
+
 set_metadata_from_result :: proc(
   result: LoadMetadataResult,
   state: ^AppState,
@@ -58,16 +86,21 @@ set_metadata_from_result :: proc(
   // TODO: hash map
   // for now just linear serach
   for &file in current_dir.files {
-    if file.is_image &&
-       !file.image_metadata_loaded &&
+    if FileFlags.IMAGE in file.flags &&
+       FileFlags.IMAGE_METADATA_LOADED not_in file.flags &&
        file.name == result.name {
 
-      file.image_width = result.metadata.width
-      file.image_height = result.metadata.height
-      file.image_time = result.metadata.image_time
+      file.image_metadata = result.metadata
+      file.flags += {.IMAGE_METADATA_LOADED}
+      file.flags -= {.IMAGE_METADATA_LOADING}
 
-      file.image_metadata_loaded = true
-      file.image_metadata_loading = false
+      key := strings.join({current_dir.path, file.name}, "/")
+      if key in state.files_metadata_cache {
+        // note: remember to delete key if we do not exit
+        log.errorf("overwritting exsisting cache value")
+        os.exit(1)
+      }
+      state.files_metadata_cache[key] = result.metadata
 
       break
     }
@@ -110,20 +143,22 @@ load_directory_on_worker :: proc(path: string) -> ([dynamic]FileEntry, bool) {
 
     new_file := FileEntry{}
     new_file.name = strings.clone(entry.name)
-    // TODO: filter files and directories?
-    new_file.is_file = entry.type == os.File_Type.Regular
     new_file.size = entry.size
     new_file.modified = entry.modification_time
+    // TODO: filter files and directories?
+    if entry.type == os.File_Type.Regular {
+      new_file.flags += {.FILE}
+    }
 
     if is_image(new_file) {
-      new_file.is_image = true
+      new_file.flags += {.IMAGE}
     }
 
     append(&files, new_file)
   }
 
   // add parent dir entry always at the beginning
-  inject_at(&files, 0, {name = strings.clone_from(".."), is_file = false})
+  inject_at(&files, 0, {name = strings.clone_from("..")})
 
   // now we can shrink array to save memory
   shrink(&files)
@@ -133,7 +168,7 @@ load_directory_on_worker :: proc(path: string) -> ([dynamic]FileEntry, bool) {
 
 find_first_file :: proc(files: []FileEntry) -> int {
   for file, index in files {
-    if file.is_file {
+    if FileFlags.FILE in file.flags {
       return index
     }
   }
@@ -143,7 +178,7 @@ find_first_file :: proc(files: []FileEntry) -> int {
 
 find_first_not_image :: proc(files: []FileEntry) -> int {
   for file, index in files {
-    if !file.is_image {
+    if FileFlags.IMAGE not_in file.flags {
       return index
     }
   }
@@ -259,8 +294,11 @@ sort_by_resolution :: proc(
 }
 
 folders_first_cmp :: proc(a, b: FileEntry) -> slice.Ordering {
-  if a.is_file != b.is_file {
-    if a.is_file {
+  b_is_file := FileFlags.FILE in b.flags
+  a_is_file := FileFlags.FILE in a.flags
+
+  if a_is_file != b_is_file {
+    if a_is_file {
       return slice.Ordering.Greater
     } else {
       return slice.Ordering.Less
@@ -271,8 +309,11 @@ folders_first_cmp :: proc(a, b: FileEntry) -> slice.Ordering {
 }
 
 images_first_cmp :: proc(a, b: FileEntry) -> slice.Ordering {
-  if a.is_image != b.is_image {
-    if a.is_image {
+  a_is_image := FileFlags.IMAGE in a.flags
+  b_is_image := FileFlags.IMAGE in b.flags
+
+  if a_is_image != b_is_image {
+    if a_is_image {
       return slice.Ordering.Less
     } else {
       return slice.Ordering.Greater
@@ -298,10 +339,11 @@ file_name_less :: proc(a, b: FileEntry) -> bool {
 
 mtime_or_itime_less :: proc(a, b: FileEntry) -> bool {
   get_mtime_or_itime :: proc(f: FileEntry) -> time.Time {
-    if f.is_image && f.image_metadata_loaded {
-      nano_s := time.to_unix_nanoseconds(f.image_time)
+    if FileFlags.IMAGE in f.flags &&
+       FileFlags.IMAGE_METADATA_LOADED in f.flags {
+      nano_s := time.to_unix_nanoseconds(f.image_metadata.image_time)
       if nano_s != 0 {
-        return f.image_time
+        return f.image_metadata.image_time
       }
     }
 
@@ -318,10 +360,14 @@ mtime_or_itime_less :: proc(a, b: FileEntry) -> bool {
 }
 
 image_resolution_less :: proc(a, b: FileEntry) -> bool {
-  a_resolution :=
-    a.image_metadata_loaded ? a.image_width * a.image_height : max(int)
-  b_resulution :=
-    b.image_metadata_loaded ? b.image_width * b.image_height : max(int)
+  a_resolution, b_resulution: int = max(int), max(int)
+
+  if FileFlags.IMAGE_METADATA_LOADED in a.flags {
+    a_resolution = a.image_metadata.width * a.image_metadata.height
+  }
+  if FileFlags.IMAGE_METADATA_LOADED in b.flags {
+    b_resulution = b.image_metadata.width * b.image_metadata.height
+  }
 
   return a_resolution < b_resulution
 }
@@ -339,7 +385,7 @@ is_heic :: proc(ext: string) -> bool {
 }
 
 is_image :: proc(file: FileEntry) -> bool {
-  if !file.is_file {
+  if FileFlags.FILE not_in file.flags {
     return false
   }
 
@@ -353,13 +399,13 @@ is_image :: proc(file: FileEntry) -> bool {
 // for old files is invalid
 @(require_results)
 open_dir_or_file :: proc(
-  entry: FileEntry,
+  file: FileEntry,
   dir_entry: ^DirectoryEntry,
   panel: Maybe(^PanelData),
 ) -> bool {
   current_path := dir_entry.path
   path_to_open_temp, err := os.join_path(
-    {current_path, entry.name},
+    {current_path, file.name},
     context.temp_allocator,
   )
   if err != nil {
@@ -367,8 +413,8 @@ open_dir_or_file :: proc(
     os.exit(1)
   }
 
-  if entry.is_file {
-    ext := filepath.ext(entry.name)
+  if FileFlags.FILE in file.flags {
+    ext := filepath.ext(file.name)
     log.debugf("file ext: %v", ext)
 
     ext = strings.to_lower(ext, context.temp_allocator)

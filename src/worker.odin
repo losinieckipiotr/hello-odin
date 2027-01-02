@@ -51,12 +51,6 @@ LoadMetadataForImage :: struct {
   side: PanelSide,
 }
 
-Metadata :: struct {
-  width:      int,
-  height:     int,
-  image_time: time.Time,
-}
-
 LoadMetadataResult :: struct {
   path:      string,
   name:      string,

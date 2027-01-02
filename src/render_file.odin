@@ -20,20 +20,26 @@ render_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
   text: cstring
   size := format_size(file.size, context.temp_allocator)
 
-  if file.is_image && file.image_metadata_loaded {
+  if FileFlags.IMAGE in file.flags &&
+     FileFlags.IMAGE_METADATA_LOADED in file.flags {
     MEGA :: 1000 * 1000
-    resolution := f64(file.image_width * file.image_height) / MEGA
-    if file.image_time == {} {
+
+    image_width := file.image_metadata.width
+    image_height := file.image_metadata.height
+    image_time := file.image_metadata.image_time
+
+    resolution := f64(image_width * image_height) / MEGA
+    if image_time == {} {
       text = rl.TextFormat(
         "| %s | %s | %d x %d = %.2f Mpx |",
         file.name,
         size,
-        file.image_width,
-        file.image_height,
+        image_width,
+        image_height,
         resolution,
       )
     } else {
-      dd_mm_yyyy, hms := format_time(file.image_time, context.temp_allocator)
+      dd_mm_yyyy, hms := format_time(image_time, context.temp_allocator)
 
       text = rl.TextFormat(
         "| %s | %s | %s at %s | %d x %d = %.2f Mpx |",
@@ -41,8 +47,8 @@ render_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
         size,
         dd_mm_yyyy,
         hms,
-        file.image_width,
-        file.image_height,
+        image_width,
+        image_height,
         resolution,
       )
     }
@@ -50,7 +56,7 @@ render_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
   } else {
     dd_mm_yyyy, hms := format_time(file.modified, context.temp_allocator)
 
-    if !file.is_file {
+    if FileFlags.FILE not_in file.flags {
       size = "--"
     }
 
