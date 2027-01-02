@@ -317,6 +317,21 @@ _main :: proc() {
       global_app_config.state.sort_mode = .ResolutionDsc
       sort_all_files()
     }
+
+    if rl.IsKeyPressed(rl.KeyboardKey.P) {
+      texture := global_app_config.state.image_texture
+
+      if rl.IsTextureValid(texture) {
+        rl.SetTextureFilter(texture, .POINT)
+      }
+    }
+    if rl.IsKeyReleased(rl.KeyboardKey.P) {
+      texture := global_app_config.state.image_texture
+
+      if rl.IsTextureValid(texture) {
+        rl.SetTextureFilter(texture, .TRILINEAR)
+      }
+    }
   }
 
   handle_resize :: proc() {

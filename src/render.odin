@@ -384,8 +384,8 @@ enter_image_mode :: proc(
 
   if rl.IsTextureValid(image_texture^) {
     log.debug("texture is valid")
-    // TODO: should be changed on some key
-    rl.SetTextureFilter(image_texture^, .BILINEAR)
+    rl.GenTextureMipmaps(image_texture)
+    rl.SetTextureFilter(image_texture^, .TRILINEAR)
     image_mode^ = true
   } else {
     log.error("texture is invalid")

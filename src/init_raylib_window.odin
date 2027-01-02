@@ -26,7 +26,7 @@ init_raylib_window :: proc() {
   flags := rl.ConfigFlags {
     .WINDOW_HIGHDPI,
     .WINDOW_RESIZABLE,
-    .MSAA_4X_HINT,
+    // .MSAA_4X_HINT,
     .WINDOW_TOPMOST,
     // TODO: vsync should be in release
     // .VSYNC_HINT,
