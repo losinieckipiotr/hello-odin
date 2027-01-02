@@ -1,5 +1,6 @@
 package hello
 
+import "core:fmt"
 import "core:image/jpeg"
 import "core:log"
 import "core:mem"
@@ -7,6 +8,8 @@ import "core:slice"
 import "core:strings"
 import CF "core:sys/darwin/CoreFoundation"
 import CG "core:sys/darwin/CoreGraphics"
+import "core:time"
+import dt "core:time/datetime"
 import rl "vendor:raylib"
 
 foreign import ImageIO "system:ImageIO.framework"
@@ -15,6 +18,12 @@ foreign import ImageIO "system:ImageIO.framework"
 foreign ImageIO {
 	kCGImagePropertyPixelWidth: CF.StringRef
 	kCGImagePropertyPixelHeight: CF.StringRef
+
+	kCGImagePropertyExifDateTimeOriginal: CF.StringRef
+	kCGImagePropertyExifSubsecTimeOriginal: CF.StringRef
+	kCGImagePropertyExifOffsetTimeOriginal: CF.StringRef
+
+	kCGImagePropertyExifDictionary: CF.StringRef
 
 	kCGImageSourceCreateThumbnailFromImageAlways: CF.StringRef
 	kCGImageSourceCreateThumbnailWithTransform: CF.StringRef
@@ -43,13 +52,13 @@ HeicImage :: struct {
 	allocator: mem.Allocator,
 }
 
-// Caller must release the returned dictionary with CF.Release.
+// Caller must release the returned dictionary with `destroy_image_metadata`.
 //
 // Example usage:
 // ```
 // properties := read_image_metadata("/path/to/photo.heic")
+// defer destroy_image_metadata(properties)
 // if properties != nil {
-//    defer CF.Release(properties)
 //    CF.Show(properties) // Prints the dictionary, including available metadata.
 // }
 // ```
@@ -92,6 +101,23 @@ destroy_image_metadata :: proc(properties: CF.DictionaryRef) {
 	if properties != nil {
 		CF.Release(properties)
 	}
+}
+
+show_exif :: proc(name: string, properties: CF.DictionaryRef) {
+	print_exif_entry :: proc "c" (key, value, user_data: rawptr) {
+		CF.Show(key)
+		CF.Show(value)
+	}
+
+	exif := CF.DictionaryGetValue(properties, kCGImagePropertyExifDictionary)
+	if exif == nil || CF.GetTypeID(exif) != CF.DictionaryGetTypeID() {
+		log.debug("no EXIF dictionary")
+		return
+	}
+
+	fmt.printf("%v --------------------------------------------\n", name)
+	CF.DictionaryApplyFunction(CF.DictionaryRef(exif), print_exif_entry, nil)
+	fmt.printf("--------------------------------------------\n")
 }
 
 @(require_results)
@@ -150,6 +176,139 @@ get_image_width_and_height :: proc(
 		return result, true
 	}
 }
+
+// TODO: return datetime instead of time?
+// Returns the EXIF capture time as a UTC instant. A missing offset is assumed to be UTC.
+@(require_results)
+get_image_time :: proc(properties: CF.DictionaryRef) -> (time.Time, bool) {
+	if properties == nil {
+		log.debug("image properties are missing")
+		return {}, false
+	}
+
+	exif_value := CF.DictionaryGetValue(properties, kCGImagePropertyExifDictionary)
+	if exif_value == nil || CF.GetTypeID(exif_value) != CF.DictionaryGetTypeID() {
+		log.debug("image EXIF dictionary is missing or invalid")
+		return {}, false
+	}
+	exif := CF.DictionaryRef(exif_value)
+
+	read_string :: proc(
+		dict: CF.DictionaryRef,
+		key: CF.StringRef,
+		allocator: mem.Allocator,
+	) -> (
+		value: string,
+		present, ok: bool,
+	) {
+		raw := CF.DictionaryGetValue(dict, key)
+		if raw == nil {
+			return "", false, true
+		}
+		if CF.GetTypeID(raw) != CF.StringGetTypeID() {
+			return "", true, false
+		}
+		value, ok = CF.StringCopyToOdinString(CF.StringRef(raw), allocator)
+		return value, true, ok
+	}
+
+	date, has_date, date_ok := read_string(
+		exif,
+		kCGImagePropertyExifDateTimeOriginal,
+		context.temp_allocator,
+	)
+
+	subsec, has_subsec, subsec_ok := read_string(
+		exif,
+		kCGImagePropertyExifSubsecTimeOriginal,
+		context.temp_allocator,
+	)
+
+	offset, has_offset, offset_ok := read_string(
+		exif,
+		kCGImagePropertyExifOffsetTimeOriginal,
+		context.temp_allocator,
+	)
+
+	if !has_date || !date_ok || !subsec_ok || !offset_ok {
+		log.debug("image EXIF capture time is missing or invalid")
+		return {}, false
+	}
+
+	// The RFC parser validates the calendar fields; EXIF uses colons in the date.
+	if len(date) != 19 || date[4] != ':' || date[7] != ':' || date[10] != ' ' {
+		log.warn("invalid EXIF capture date")
+		return {}, false
+	}
+	date_buf: [20]byte
+	copy(date_buf[:], transmute([]byte)date)
+	date_buf[4], date_buf[7], date_buf[10], date_buf[19] = '-', '-', 'T', 'Z'
+	moment, _, leap, consumed := time.rfc3339_to_components(string(date_buf[:]))
+	if consumed != len(date_buf) || leap {
+		log.warn("invalid EXIF capture date")
+		return {}, false
+	}
+
+	if has_subsec {
+		if len(subsec) == 0 {
+			log.warn("invalid EXIF capture subseconds")
+			return {}, false
+		}
+		nanos: i32
+		for digit, i in subsec {
+			if digit < '0' || digit > '9' {
+				log.warn("invalid EXIF capture subseconds")
+				return {}, false
+			}
+			if i < 9 {
+				nanos = nanos * 10 + i32(digit - '0')
+			}
+		}
+		for _ in len(subsec) ..< 9 {
+			nanos *= 10
+		}
+		moment.nano = nanos
+	}
+
+	if has_offset && offset != "   :  " && strings.trim_space(offset) != "" {
+		if len(offset) != 6 ||
+		   (offset[0] != '+' && offset[0] != '-') ||
+		   offset[3] != ':' ||
+		   offset[1] < '0' ||
+		   offset[1] > '9' ||
+		   offset[2] < '0' ||
+		   offset[2] > '9' ||
+		   offset[4] < '0' ||
+		   offset[4] > '9' ||
+		   offset[5] < '0' ||
+		   offset[5] > '9' {
+			log.warn("invalid EXIF capture time offset")
+			return {}, false
+		}
+		hours := int(offset[1] - '0') * 10 + int(offset[2] - '0')
+		minutes := int(offset[4] - '0') * 10 + int(offset[5] - '0')
+		if hours > 23 || minutes > 59 {
+			log.warn("invalid EXIF capture time offset")
+			return {}, false
+		}
+		seconds := i64(hours * 3600 + minutes * 60)
+		if offset[0] == '+' {
+			seconds = -seconds
+		}
+		utc, err := dt.add(moment, dt.Delta{seconds = seconds})
+		if err == nil {
+			if result, ok := time.datetime_to_time(utc); ok {
+				return result, true
+			}
+		}
+	} else if result, ok := time.datetime_to_time(moment); ok {
+		return result, true
+	}
+
+	log.warn("EXIF capture time cannot be represented")
+	return {}, false
+}
+
 
 // Upload image on the main thread, then call destroy_heic_image (not rl.UnloadImage).
 load_heic_form_worker_thread :: proc(path: string) -> (HeicImage, bool) {

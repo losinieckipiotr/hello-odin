@@ -7,6 +7,8 @@ import "core:mem"
 import "core:os"
 import "core:strings"
 import "core:time"
+import datetime "core:time/datetime"
+import timezone "core:time/timezone"
 import NS "vendor:darwin/AppKit"
 import rl "vendor:raylib"
 
@@ -45,6 +47,7 @@ App_Config :: struct {
 	color_accent:      string,
 	color_font:        string,
 	state:             AppState,
+	local_time_zone:   ^datetime.TZ_Region `json:"-"`,
 }
 
 PanelSide :: enum {
@@ -53,10 +56,12 @@ PanelSide :: enum {
 }
 
 SortMode :: enum {
-	NameAsc       = 0,
-	NameDsc       = 1,
-	ResolutionAsc = 2,
-	ResolutionDsc = 3,
+	NameAsc       = 1,
+	NameDsc       = 2,
+	TimeAsc       = 3,
+	TimeDsc       = 4,
+	ResolutionAsc = 5,
+	ResolutionDsc = 6,
 }
 
 AppState :: struct {
@@ -97,6 +102,7 @@ FileEntry :: struct {
 	image_metadata_loaded:  bool,
 	image_width:            int,
 	image_height:           int,
+	image_time:             time.Time,
 	//////////////////////////
 	// TODO: move animation and render data to panel
 	hover_animation:        [2]Animation,
@@ -218,6 +224,13 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 
 	g.state.scroll_to_selected_file = false
 
+	local_time_zone, zone_ok := timezone.region_load("local")
+	if !zone_ok {
+		log.error("failed to load local time zone")
+		os.exit(1)
+	}
+	g.local_time_zone = local_time_zone
+
 	log.debugf("global_cfg initialized")
 
 	if save_because_load_failed {
@@ -258,6 +271,8 @@ app_config_destroy :: proc() {
 	delete(global_app_config.color_font)
 
 	destroy_state(&global_app_config.state)
+
+	timezone.region_destroy(global_app_config.local_time_zone)
 }
 
 destroy_state :: proc(state: ^AppState) {

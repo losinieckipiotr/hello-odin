@@ -7,6 +7,7 @@ import "core:os"
 import "core:path/filepath"
 import "core:slice"
 import "core:strings"
+import "core:time"
 
 // TODO: read FS data on separate thread
 read_current_directories :: proc(worker: ^Worker) {
@@ -48,10 +49,14 @@ set_metadata_from_result :: proc(result: LoadMetadataResult, state: ^AppState) {
 	// for now just linear serach
 	for &file in current_dir.files {
 		if file.is_image && !file.image_metadata_loaded && file.name == result.name {
+
 			file.image_width = result.metadata.width
 			file.image_height = result.metadata.height
+			file.image_time = result.metadata.image_time
+
 			file.image_metadata_loaded = true
 			file.image_metadata_loading = false
+
 			break
 		}
 	}
@@ -156,6 +161,10 @@ sort_files :: proc(files: []FileEntry, mode: SortMode) {
 		sort_by_name(folders_slice, files_slice, false)
 	case .NameDsc:
 		sort_by_name(folders_slice, files_slice, true)
+	case .TimeAsc:
+		sort_by_image_time(folders_slice, files_slice, false)
+	case .TimeDsc:
+		sort_by_image_time(folders_slice, files_slice, true)
 	case .ResolutionAsc:
 		sort_by_resolution(folders_slice, files_slice, false)
 	case .ResolutionDsc:
@@ -174,6 +183,20 @@ sort_by_name :: proc(folders_slice: []FileEntry, files_slice: []FileEntry, rever
 		slice.sort_by_cmp(folders_slice, parent_folder_first_cmp)
 
 		slice.sort_by(files_slice, file_name_less)
+	}
+}
+
+sort_by_image_time :: proc(folders_slice: []FileEntry, files_slice: []FileEntry, reverse: bool) {
+	if reverse {
+		slice.reverse_sort_by(folders_slice, file_name_less)
+		slice.sort_by_cmp(folders_slice, parent_folder_first_cmp)
+
+		slice.reverse_sort_by(files_slice, mtime_or_itime_less)
+	} else {
+		slice.sort_by(folders_slice, file_name_less)
+		slice.sort_by_cmp(folders_slice, parent_folder_first_cmp)
+
+		slice.sort_by(files_slice, mtime_or_itime_less)
 	}
 }
 
@@ -249,6 +272,27 @@ parent_folder_first_cmp :: proc(a, b: FileEntry) -> slice.Ordering {
 
 file_name_less :: proc(a, b: FileEntry) -> bool {
 	return a.name < b.name
+}
+
+mtime_or_itime_less :: proc(a, b: FileEntry) -> bool {
+	get_mtime_or_itime :: proc(f: FileEntry) -> time.Time {
+		if f.is_image && f.image_metadata_loaded {
+			nano_s := time.to_unix_nanoseconds(f.image_time)
+			if nano_s != 0 {
+				return f.image_time
+			}
+		}
+
+		return f.modified
+	}
+
+	a_time := get_mtime_or_itime(a)
+	b_time := get_mtime_or_itime(b)
+
+	a_nano_s := time.to_unix_nanoseconds(a_time)
+	b_nano_s := time.to_unix_nanoseconds(b_time)
+
+	return a_nano_s < b_nano_s
 }
 
 image_resolution_less :: proc(a, b: FileEntry) -> bool {

@@ -60,6 +60,7 @@ get_color_form_string :: proc(color_str: string) -> rl.Color {
 }
 
 init_palette :: proc() {
+	// TODO: join with config struct
 	global_palette.primary = get_color_form_string(global_app_config.color_primary)
 	global_palette.secondary = get_color_form_string(global_app_config.color_secondary)
 	global_palette.tertiary = get_color_form_string(global_app_config.color_tertiary)

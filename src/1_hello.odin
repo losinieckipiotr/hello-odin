@@ -288,14 +288,18 @@ handle_keyboard :: proc() {
 		global_app_config.state.sort_mode = .NameDsc
 		sort_all_files()
 	} else if rl.IsKeyPressed(rl.KeyboardKey.THREE) {
-		global_app_config.state.sort_mode = .ResolutionAsc
+		global_app_config.state.sort_mode = .TimeAsc
 		sort_all_files()
 	} else if rl.IsKeyPressed(rl.KeyboardKey.FOUR) {
+		global_app_config.state.sort_mode = .TimeDsc
+		sort_all_files()
+	} else if rl.IsKeyPressed(rl.KeyboardKey.FIVE) {
+		global_app_config.state.sort_mode = .ResolutionAsc
+		sort_all_files()
+	} else if rl.IsKeyPressed(rl.KeyboardKey.SIX) {
 		global_app_config.state.sort_mode = .ResolutionDsc
 		sort_all_files()
 	}
-
-
 }
 
 sort_all_files :: proc() {

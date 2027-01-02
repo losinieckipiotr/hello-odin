@@ -3,8 +3,8 @@ package hello
 import "core:fmt"
 import "core:log"
 import "core:os"
-import "core:strings"
 import time "core:time"
+import timezone "core:time/timezone"
 import rl "vendor:raylib"
 
 render_first_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
@@ -19,15 +19,30 @@ render_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
 	if file.is_image && file.image_metadata_loaded {
 		MEGA :: 1000 * 1000
 		resolution := f64(file.image_width * file.image_height) / MEGA
+		if file.image_time == {} {
+			text = rl.TextFormat(
+				"| %s | %s | %d x %d = %.2f Mpx |",
+				file.name,
+				size,
+				file.image_width,
+				file.image_height,
+				resolution,
+			)
+		} else {
+			dd_mm_yyyy, hms := format_time(file.image_time, context.temp_allocator)
 
-		text = rl.TextFormat(
-			"| %s | %s | %d x %d = %.2f Mpx |",
-			file.name,
-			size,
-			file.image_width,
-			file.image_height,
-			resolution,
-		)
+			text = rl.TextFormat(
+				"| %s | %s | %s at %s | %d x %d = %.2f Mpx |",
+				file.name,
+				size,
+				dd_mm_yyyy,
+				hms,
+				file.image_width,
+				file.image_height,
+				resolution,
+			)
+		}
+
 	} else {
 		dd_mm_yyyy, hms := format_time(file.modified, context.temp_allocator)
 
@@ -43,13 +58,35 @@ render_file :: proc(file: FileEntry, font: rl.Font, font_size, x, y: f32) {
 
 // returned values should be deleted by caller
 format_time :: proc(t: time.Time, allocator := context.allocator) -> (dd_mm_yyyy, hms: string) {
-	buf1: [time.MIN_YYYY_DATE_LEN]u8
-	dd_mm_yyyy = time.to_string_dd_mm_yyyy(t, buf1[:])
-	dd_mm_yyyy = strings.clone(dd_mm_yyyy, allocator)
+	// TODO: global
+	zone := global_app_config.local_time_zone
 
-	buf2: [time.MIN_HMS_LEN]u8
-	hms = time.to_string_hms(t, buf2[:])
-	hms = strings.clone(hms, allocator)
+	utc, date_time_ok := time.time_to_datetime(t)
+	if !date_time_ok {
+		log.error("failed to convert time")
+		return "-", "-"
+	}
+
+	local, tz_ok := timezone.datetime_to_tz(utc, zone)
+	if !tz_ok {
+		log.error("failed to convert to local time")
+		return "-", "-"
+	}
+
+	dd_mm_yyyy = fmt.aprintf(
+		"%02d-%02d-%04d",
+		local.day,
+		local.month,
+		local.year,
+		allocator = allocator,
+	)
+	hms = fmt.aprintf(
+		"%02d:%02d:%02d",
+		local.hour,
+		local.minute,
+		local.second,
+		allocator = allocator,
+	)
 
 	return dd_mm_yyyy, hms
 }

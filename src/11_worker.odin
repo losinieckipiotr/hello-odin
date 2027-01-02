@@ -52,8 +52,9 @@ LoadMetadataForImage :: struct {
 }
 
 Metadata :: struct {
-	width:  int,
-	height: int,
+	width:      int,
+	height:     int,
+	image_time: time.Time,
 }
 
 LoadMetadataResult :: struct {
@@ -204,6 +205,10 @@ worker_fn :: proc(worker: ^Worker) {
 		}
 
 		properties := read_image_metadata(image_path_temp)
+		if properties == nil {
+			log.error("failed to read image properties")
+			os.exit(1)
+		}
 		defer destroy_image_metadata(properties)
 
 		width, height, ok := get_image_width_and_height(properties)
@@ -212,10 +217,15 @@ worker_fn :: proc(worker: ^Worker) {
 			os.exit(1)
 		}
 
+		image_time, image_time_ok := get_image_time(properties)
+		if !image_time_ok {
+			log.debugf("failed to load image time for '%v'", image_path_temp)
+		}
+
 		result := LoadMetadataResult {
 			path = strings.clone(task.path),
 			name = strings.clone(task.name),
-			metadata = {width = width, height = height},
+			metadata = {width = width, height = height, image_time = image_time},
 			side = task.side,
 			allocator = context.allocator,
 		}
