@@ -90,9 +90,14 @@ render :: proc() {
   window_height := global_app_config.window_height
   padding := global_app_config.padding
 
-  render_mode: if image_mode {
+  render_mode: if image_mode == true {
     if rl.IsKeyPressed(rl.KeyboardKey.ENTER) {
-      exit_image_mode()
+      exit_image_mode(
+        &global_app_config.state.image_mode,
+        &global_app_config.state.ignore_loaded_images,
+        &global_app_config.state.image_texture,
+        &global_app_config.state.scroll_to_selected_file,
+      )
       break render_mode
     } else if rl.IsKeyPressed(rl.KeyboardKey.RIGHT) ||
        rl.IsKeyPressed(rl.KeyboardKey.DOWN) {
@@ -116,13 +121,23 @@ render :: proc() {
       }
 
       if next_image_index == -1 {
-        exit_image_mode()
+        exit_image_mode(
+          &global_app_config.state.image_mode,
+          &global_app_config.state.ignore_loaded_images,
+          &global_app_config.state.image_texture,
+          &global_app_config.state.scroll_to_selected_file,
+        )
         break render_mode
       } else {
         selected_index^ = auto_cast next_image_index
         file := dir_entry.files[next_image_index]
 
-        skip_frame := open_dir_or_file(file, &dir_entry, nil)
+        skip_frame := open_dir_or_file(
+          &global_app_config.state.ignore_loaded_images,
+          file,
+          &dir_entry,
+          nil,
+        )
         if skip_frame {
           break render_mode
         }
@@ -149,13 +164,23 @@ render :: proc() {
       }
 
       if next_image_index == -1 {
-        exit_image_mode()
+        exit_image_mode(
+          &global_app_config.state.image_mode,
+          &global_app_config.state.ignore_loaded_images,
+          &global_app_config.state.image_texture,
+          &global_app_config.state.scroll_to_selected_file,
+        )
         break render_mode
       } else {
         selected_index^ = auto_cast next_image_index
         file := dir_entry.files[next_image_index]
 
-        skip_frame := open_dir_or_file(file, &dir_entry, nil)
+        skip_frame := open_dir_or_file(
+          &global_app_config.state.ignore_loaded_images,
+          file,
+          &dir_entry,
+          nil,
+        )
         if skip_frame {
           break render_mode
         }
@@ -344,26 +369,38 @@ render :: proc() {
   /* **************************************************************************/
 }
 
-enter_image_mode :: proc(image: rl.Image) {
-  unload_texture()
+enter_image_mode :: proc(
+  image_mode: ^bool,
+  ignore_loaded_images: bool,
+  image_texture: ^rl.Texture2D,
+  image: rl.Image,
+) {
+  if ignore_loaded_images {
+    return
+  }
 
-  // TODO: global
-  image_texture_ptr := &global_app_config.state.image_texture
-  image_texture_ptr^ = rl.LoadTextureFromImage(image)
+  unload_texture(image_texture)
+  image_texture^ = rl.LoadTextureFromImage(image)
 
-  if rl.IsTextureValid(image_texture_ptr^) {
+  if rl.IsTextureValid(image_texture^) {
     log.debug("texture is valid")
     // TODO: should be changed on some key
-    rl.SetTextureFilter(image_texture_ptr^, .BILINEAR)
-    global_app_config.state.image_mode = true
+    rl.SetTextureFilter(image_texture^, .BILINEAR)
+    image_mode^ = true
   } else {
     log.error("texture is invalid")
   }
 }
 
-exit_image_mode :: proc() {
-  unload_texture()
+exit_image_mode :: proc(
+  image_mode: ^bool,
+  ignore_loaded_images: ^bool,
+  image_texture: ^rl.Texture2D,
+  scroll_to_selected_file: ^bool,
+) {
+  unload_texture(image_texture)
 
-  global_app_config.state.image_mode = false
-  global_app_config.state.scroll_to_selected_file = true
+  image_mode^ = false
+  ignore_loaded_images^ = true
+  scroll_to_selected_file^ = true
 }

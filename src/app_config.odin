@@ -66,6 +66,7 @@ SortMode :: enum {
 
 AppState :: struct {
   image_mode:              bool `json:"-"`,
+  ignore_loaded_images:    bool `json:"-"`,
   image_texture:           rl.Texture2D `json:"-"`,
   show_hidden_files:       bool,
   dirs:                    [PanelSide]DirectoryEntry,
@@ -292,7 +293,7 @@ app_config_destroy :: proc() {
 }
 
 destroy_state :: proc(state: ^AppState) {
-  unload_texture()
+  unload_texture(&state.image_texture)
 
   destroy_directory(&state.dirs[.Left])
   destroy_directory(&state.dirs[.Right])

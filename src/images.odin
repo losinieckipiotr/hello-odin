@@ -546,10 +546,7 @@ destory_png_image :: proc(png_image: PngImage) {
   rl.UnloadImage(png_image.image)
 }
 
-unload_texture :: proc() {
-  // TODO: global - move to config
-  image_texture := &global_app_config.state.image_texture
-
+unload_texture :: proc(image_texture: ^rl.Texture2D) {
   if rl.IsTextureValid(image_texture^) {
     log.debug("unloading texture")
     rl.UnloadTexture(image_texture^)

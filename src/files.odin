@@ -399,6 +399,7 @@ is_image :: proc(file: FileEntry) -> bool {
 // for old files is invalid
 @(require_results)
 open_dir_or_file :: proc(
+  ignore_loaded_images: ^bool,
   file: FileEntry,
   dir_entry: ^DirectoryEntry,
   panel: Maybe(^PanelData),
@@ -420,18 +421,21 @@ open_dir_or_file :: proc(
     ext = strings.to_lower(ext, context.temp_allocator)
 
     if is_png(ext) {
+      ignore_loaded_images^ = false
       worker_push_load_png(&global_worker, path_to_open_temp)
 
       return false
     }
 
     if is_jpeg(ext) {
+      ignore_loaded_images^ = false
       worker_push_load_jpeg(&global_worker, path_to_open_temp)
 
       return false
     }
 
     if is_heic(ext) {
+      ignore_loaded_images^ = false
       worker_push_load_heic(&global_worker, path_to_open_temp)
 
       return false

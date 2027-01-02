@@ -111,11 +111,14 @@ handle_keyboard_input :: proc(
   }
 
   if rl.IsKeyPressed(rl.KeyboardKey.ENTER) {
-    log.debug("ENTER pressed")
-
     if index > -1 && int(index) < len(dir_entry.files) {
       entry := dir_entry.files[index]
-      skip_frame := open_dir_or_file(entry, dir_entry, panel)
+      skip_frame := open_dir_or_file(
+        &global_app_config.state.ignore_loaded_images,
+        entry,
+        dir_entry,
+        panel,
+      )
 
       return skip_frame
     }
@@ -243,7 +246,12 @@ render_stripe :: proc(
     skip_frame := false
     if hover {
       if is_double_clicked(index, dir_entry) {
-        skip_frame = open_dir_or_file(file^, dir_entry, panel)
+        skip_frame = open_dir_or_file(
+          &global_app_config.state.ignore_loaded_images,
+          file^,
+          dir_entry,
+          panel,
+        )
       } else if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
         // TODO: global
         global_app_config.state.selected_file = {

@@ -241,13 +241,28 @@ _main :: proc() {
         load_metadata_for_dir(current_dir, value.side)
         sort_all_files()
       case LoadJpegResult:
-        enter_image_mode(value.jpeg_image.image)
+        enter_image_mode(
+          &global_app_config.state.image_mode,
+          global_app_config.state.ignore_loaded_images,
+          &global_app_config.state.image_texture,
+          value.jpeg_image.image,
+        )
         destroy_jpeg_image(value.jpeg_image)
       case LoadPngResult:
-        enter_image_mode(value.png_image.image)
+        enter_image_mode(
+          &global_app_config.state.image_mode,
+          global_app_config.state.ignore_loaded_images,
+          &global_app_config.state.image_texture,
+          value.png_image.image,
+        )
         destory_png_image(value.png_image)
       case LoadHeicResult:
-        enter_image_mode(value.heic_image.image)
+        enter_image_mode(
+          &global_app_config.state.image_mode,
+          global_app_config.state.ignore_loaded_images,
+          &global_app_config.state.image_texture,
+          value.heic_image.image,
+        )
         destroy_heic_image(value.heic_image)
       }
     }
