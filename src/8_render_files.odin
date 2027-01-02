@@ -17,8 +17,6 @@ render_files :: proc(
 	padding_y: i32,
 ) {
 	files := dir_entry.files[:]
-	// TODO: sorting should be done in worker
-	sort_files(files, global_app_config.state.sort_mode)
 
 	stripe_height := i32(font_size + (font_size / 2)) + padding_y
 	entries_len := len(files)

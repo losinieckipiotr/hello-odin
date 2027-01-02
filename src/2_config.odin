@@ -34,8 +34,6 @@ App_Config :: struct {
 	window_height:     i32,
 	window_position_x: i32,
 	window_position_y: i32,
-	// TODO: maybe is not needed
-	is_maximized:      bool,
 	window_title:      string,
 	target_fps:        i32,
 	padding:           i32,
@@ -88,22 +86,23 @@ DirectoryEntry :: struct {
 }
 
 FileEntry :: struct {
-	name:                  string,
-	is_file:               bool,
-	size:                  i64,
-	modified:              time.Time,
+	name:                   string,
+	is_file:                bool,
+	size:                   i64,
+	modified:               time.Time,
 
 	// image only props
-	is_image:              bool,
-	image_metadata_loaded: bool,
-	image_width:           int,
-	image_height:          int,
+	is_image:               bool,
+	image_metadata_loading: bool,
+	image_metadata_loaded:  bool,
+	image_width:            int,
+	image_height:           int,
 	//////////////////////////
 	// TODO: move animation and render data to panel
-	hover_animation:       [2]Animation,
+	hover_animation:        [2]Animation,
 	// TODO: I don't like selection animation, to remove
-	selection_animation:   [2]Animation,
-	last_render_frame:     [2]u64,
+	selection_animation:    [2]Animation,
+	last_render_frame:      [2]u64,
 }
 
 Animation :: struct {
@@ -190,8 +189,6 @@ app_config_init :: proc(app_config_ptr: ^App_Config = nil) {
 	g.window_height = def_int(cfg.window_height, DEFAULT_WINDOW_HEIGHT)
 	g.window_position_x = def_int(cfg.window_position_x, DEFAULT_WINDOW_POSITION_X)
 	g.window_position_y = def_int(cfg.window_position_y, DEFAULT_WINDOW_POSITION_Y)
-
-	g.is_maximized = def_bool(cfg.is_maximized, false)
 
 	// string to clean up later
 	g.window_title = def_str(cfg.window_title, DEFAULT_WINDOW_TITLE)

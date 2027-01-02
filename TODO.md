@@ -2,4 +2,4 @@
 
 - [ ] save last selected dir in panel
 - [ ] focus element (with scroll on tab press)
-- [ ] disable logging in release build 
+- [ ] sort by real image time

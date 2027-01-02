@@ -18,7 +18,6 @@ read_current_directories :: proc(worker: ^Worker) {
 	worker_push_read_directory(worker, dir_right, PanelSide.Right)
 }
 
-
 set_directory_to_render :: proc(result: ReadDirectoryResult, current_dir: ^DirectoryEntry) {
 	// free old path string
 	delete(current_dir.path, current_dir.allocator)
@@ -52,6 +51,7 @@ set_metadata_from_result :: proc(result: LoadMetadataResult, state: ^AppState) {
 			file.image_width = result.metadata.width
 			file.image_height = result.metadata.height
 			file.image_metadata_loaded = true
+			file.image_metadata_loading = false
 			break
 		}
 	}

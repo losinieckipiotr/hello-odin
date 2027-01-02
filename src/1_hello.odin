@@ -8,6 +8,8 @@ import "core:log"
 import "core:mem"
 import vmem "core:mem/virtual"
 import "core:os"
+import "core:slice"
+import "core:time"
 import AppKit "vendor:darwin/AppKit"
 import rl "vendor:raylib"
 
@@ -29,6 +31,8 @@ global_watch_source_files := false
 global_exit_code: int = 0
 global_scroll_mouse_wheel_accumulator: f64 = 0.0
 global_worker := Worker{}
+// TODO: temp for perf testing
+global_load_metadata_start: [PanelSide]time.Tick
 /******************************************************************************/
 
 main :: proc() {
@@ -133,8 +137,8 @@ _main :: proc() {
 		handle_worker(&global_worker)
 		handle_config_events(&watcher_config_file)
 		handle_window_position()
-		handle_resize()
 		handle_keyboard()
+		handle_resize()
 
 		render()
 
@@ -159,17 +163,55 @@ handle_worker :: proc(worker: ^Worker) {
 		// TODO: measure how long it takes to load metadata for whole dir
 
 		load_metadata_for_dir :: proc(dir: DirectoryEntry, side: PanelSide) {
-			for file in dir.files {
-				if file.is_image {
-					if !file.image_metadata_loaded {
-						worker_push_load_metadata_for_file(
-							&global_worker,
-							dir.path,
-							file.name,
-							side,
-						)
+			MAX_TASKS_TO_PUSH :: 8
+
+			loading_files := slice.count_proc(dir.files[:], proc(file: FileEntry) -> bool {
+				return file.is_image && file.image_metadata_loading
+			})
+
+			tasks_to_push := [dynamic]string{}
+			defer delete(tasks_to_push)
+
+			for &file in dir.files {
+				if loading_files >= MAX_TASKS_TO_PUSH {
+					break
+				}
+
+				if file.is_image && !file.image_metadata_loaded && !file.image_metadata_loading {
+					file.image_metadata_loading = true
+
+					append(&tasks_to_push, file.name)
+
+					if len(tasks_to_push) == MAX_TASKS_TO_PUSH {
 						break
 					}
+				}
+			}
+
+			// push tasks
+			if len(tasks_to_push) > 0 {
+				for t in tasks_to_push {
+					worker_push_load_metadata_for_file(&global_worker, dir.path, t, side)
+				}
+			} else if loading_files == 0 {
+				all_metadata_loaded := true
+
+				for file in dir.files {
+					if file.is_image && !file.image_metadata_loaded {
+						all_metadata_loaded = false
+						break
+					}
+				}
+
+				if all_metadata_loaded {
+					start := global_load_metadata_start[side]
+					elapsed := time.tick_since(start)
+
+					log.debugf(
+						"loading metadata for '%v' took %v ms",
+						dir.path,
+						time.duration_milliseconds(elapsed),
+					)
 				}
 			}
 		}
@@ -179,13 +221,16 @@ handle_worker :: proc(worker: ^Worker) {
 			current_dir := &global_app_config.state.dirs[value.side]
 			set_directory_to_render(value, current_dir)
 
+			global_load_metadata_start[value.side] = time.tick_now()
 			load_metadata_for_dir(current_dir^, value.side)
+			sort_all_files()
 		case LoadMetadataResult:
 			set_metadata_from_result(value, &global_app_config.state)
 			defer delete_metadata_result(&value)
 
 			current_dir := global_app_config.state.dirs[value.side]
 			load_metadata_for_dir(current_dir, value.side)
+			sort_all_files()
 		case LoadJpegResult:
 			enter_image_mode(value.jpeg_image.image)
 			destroy_jpeg_image(value.jpeg_image)
@@ -207,10 +252,10 @@ handle_config_events :: proc(watcher: ^fsw.Watcher_File) {
 
 		reload_app_config(&global_worker)
 
-		w_w := global_app_config.window_width
-		w_h := global_app_config.window_height
+		window_width := global_app_config.window_width
+		window_height := global_app_config.window_height
 
-		rl.SetWindowSize(w_w, w_h)
+		rl.SetWindowSize(window_width, window_height)
 		rl.SetTargetFPS(global_app_config.target_fps)
 	}
 }
@@ -233,14 +278,33 @@ handle_keyboard :: proc() {
 	if rl.IsKeyPressed(rl.KeyboardKey.F) {
 		if rl.IsWindowMaximized() {
 			rl.RestoreWindow()
-
-			global_app_config.is_maximized = false
 		} else {
 			rl.MaximizeWindow()
-
-			global_app_config.is_maximized = true
 		}
+	} else if rl.IsKeyPressed(rl.KeyboardKey.ONE) {
+		global_app_config.state.sort_mode = .NameAsc
+		sort_all_files()
+	} else if rl.IsKeyPressed(rl.KeyboardKey.TWO) {
+		global_app_config.state.sort_mode = .NameDsc
+		sort_all_files()
+	} else if rl.IsKeyPressed(rl.KeyboardKey.THREE) {
+		global_app_config.state.sort_mode = .ResolutionAsc
+		sort_all_files()
+	} else if rl.IsKeyPressed(rl.KeyboardKey.FOUR) {
+		global_app_config.state.sort_mode = .ResolutionDsc
+		sort_all_files()
 	}
+
+
+}
+
+sort_all_files :: proc() {
+	left_files := global_app_config.state.dirs[.Left].files[:]
+	right_files := global_app_config.state.dirs[.Right].files[:]
+	sort_mode := global_app_config.state.sort_mode
+
+	sort_files(left_files, sort_mode)
+	sort_files(right_files, sort_mode)
 }
 
 scroll_handler :: proc "c" (event: ^AppKit.Event) -> ^AppKit.Event {
