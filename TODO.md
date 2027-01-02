@@ -1,5 +1,7 @@
 # TODO
 
+- [ ] cache hash map for files
+- [ ] more buffers and loading images in background for (fast image preview)
 - [ ] save last selected dir in panel
 - [ ] focus element (with scroll on tab press)
 - [ ] sort by real image time

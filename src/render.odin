@@ -9,333 +9,361 @@ import rl "vendor:raylib"
 COLOR_BORDER_COLOR_ALPHA :: 0.6
 
 ColorPallette :: struct {
-	primary:      rl.Color,
-	secondary:    rl.Color,
-	tertiary:     rl.Color,
-	background:   rl.Color,
-	accent:       rl.Color,
-	font:         rl.Color,
-	border_color: rl.Color,
+  primary:      rl.Color,
+  secondary:    rl.Color,
+  tertiary:     rl.Color,
+  background:   rl.Color,
+  accent:       rl.Color,
+  font:         rl.Color,
+  border_color: rl.Color,
 }
 
 global_palette := ColorPallette{}
 
 get_color_form_string :: proc(color_str: string) -> rl.Color {
-	// TODO: do not break just return black?
+  // TODO: do not break just return black?
 
-	if len(color_str) < 7 {
-		log.error(color_str, "is not a valid color string")
-		os.exit(1)
-	}
+  if len(color_str) < 7 {
+    log.error(color_str, "is not a valid color string")
+    os.exit(1)
+  }
 
-	hash := color_str[0]
+  hash := color_str[0]
 
-	if hash != '#' {
-		log.error(color_str, "is not a valid color string")
-		os.exit(1)
-	}
+  if hash != '#' {
+    log.error(color_str, "is not a valid color string")
+    os.exit(1)
+  }
 
-	first_hex := color_str[1:3]
-	red, red_ok := strconv.parse_uint(first_hex, 16)
-	if !red_ok {
-		log.error(color_str, "is not a valid color string")
-		os.exit(1)
-	}
+  first_hex := color_str[1:3]
+  red, red_ok := strconv.parse_uint(first_hex, 16)
+  if !red_ok {
+    log.error(color_str, "is not a valid color string")
+    os.exit(1)
+  }
 
-	second_hex := color_str[3:5]
-	green, green_ok := strconv.parse_uint(second_hex, 16)
-	if !green_ok {
-		log.error(color_str, "is not a valid color string")
-		os.exit(1)
-	}
+  second_hex := color_str[3:5]
+  green, green_ok := strconv.parse_uint(second_hex, 16)
+  if !green_ok {
+    log.error(color_str, "is not a valid color string")
+    os.exit(1)
+  }
 
-	third_hex := color_str[5:7]
-	blue, blue_ok := strconv.parse_uint(third_hex, 16)
-	if !blue_ok {
-		log.error(color_str, "is not a valid color string")
-		os.exit(1)
-	}
+  third_hex := color_str[5:7]
+  blue, blue_ok := strconv.parse_uint(third_hex, 16)
+  if !blue_ok {
+    log.error(color_str, "is not a valid color string")
+    os.exit(1)
+  }
 
-	return rl.Color{auto_cast red, auto_cast green, auto_cast blue, 0xFF}
+  return rl.Color{auto_cast red, auto_cast green, auto_cast blue, 0xFF}
 }
 
 init_palette :: proc() {
-	// TODO: join with config struct
-	global_palette.primary = get_color_form_string(global_app_config.color_primary)
-	global_palette.secondary = get_color_form_string(global_app_config.color_secondary)
-	global_palette.tertiary = get_color_form_string(global_app_config.color_tertiary)
-	global_palette.background = get_color_form_string(global_app_config.color_background)
-	global_palette.accent = get_color_form_string(global_app_config.color_accent)
-	global_palette.font = get_color_form_string(global_app_config.color_font)
-	global_palette.border_color = rl.ColorAlpha(global_palette.primary, COLOR_BORDER_COLOR_ALPHA)
+  // TODO: join with config struct
+  global_palette.primary = get_color_form_string(
+    global_app_config.color_primary,
+  )
+  global_palette.secondary = get_color_form_string(
+    global_app_config.color_secondary,
+  )
+  global_palette.tertiary = get_color_form_string(
+    global_app_config.color_tertiary,
+  )
+  global_palette.background = get_color_form_string(
+    global_app_config.color_background,
+  )
+  global_palette.accent = get_color_form_string(global_app_config.color_accent)
+  global_palette.font = get_color_form_string(global_app_config.color_font)
+  global_palette.border_color = rl.ColorAlpha(
+    global_palette.primary,
+    COLOR_BORDER_COLOR_ALPHA,
+  )
 }
 
-
 render :: proc() {
-	rl.BeginDrawing()
-	defer rl.EndDrawing()
-	// reset custom scroll events accumulator
-	defer {
-		mouse_wheel_move := global_scroll_mouse_wheel_accumulator
-		if mouse_wheel_move != 0 {
-			global_scroll_mouse_wheel_accumulator = 0
-		}
-	}
+  render_fps_in_window_title()
+  render_background()
 
-	render_fps_in_window_title()
-	render_background()
+  image_mode := global_app_config.state.image_mode
+  window_width := global_app_config.window_width
+  window_height := global_app_config.window_height
+  padding := global_app_config.padding
 
-	image_mode := global_app_config.state.image_mode
-	window_width := global_app_config.window_width
-	window_height := global_app_config.window_height
-	padding := global_app_config.padding
+  render_mode: if image_mode {
+    if rl.IsKeyPressed(rl.KeyboardKey.ENTER) {
+      exit_image_mode()
+      break render_mode
+    } else if rl.IsKeyPressed(rl.KeyboardKey.RIGHT) ||
+       rl.IsKeyPressed(rl.KeyboardKey.DOWN) {
+      log.debug("open next image")
 
+      // TODO: global
+      selected_file := global_app_config.state.selected_file
+      dir_entry := global_app_config.state.dirs[selected_file.side]
+      selected_index := &global_app_config.state.selected_file.index
 
-	render_mode: if image_mode {
-		if rl.IsKeyPressed(rl.KeyboardKey.ENTER) {
-			exit_image_mode()
-			break render_mode
-		} else if rl.IsKeyPressed(rl.KeyboardKey.RIGHT) || rl.IsKeyPressed(rl.KeyboardKey.DOWN) {
-			log.debug("open next image")
+      next_image_index := -1
+      files_len := len(dir_entry.files)
 
-			// TODO: global
-			selected_file := global_app_config.state.selected_file
-			dir_entry := global_app_config.state.dirs[selected_file.side]
-			selected_index := &global_app_config.state.selected_file.index
+      for i := int(selected_file.index + 1); i < files_len; i += 1 {
+        file := dir_entry.files[i]
 
-			next_image_index := -1
-			files_len := len(dir_entry.files)
+        if is_image(file) {
+          next_image_index = i
+          break
+        }
+      }
 
-			for i := int(selected_file.index + 1); i < files_len; i += 1 {
-				file := dir_entry.files[i]
+      if next_image_index == -1 {
+        exit_image_mode()
+        break render_mode
+      } else {
+        selected_index^ = auto_cast next_image_index
+        file := dir_entry.files[next_image_index]
 
-				if is_image(file) {
-					next_image_index = i
-					break
-				}
-			}
+        skip_frame := open_dir_or_file(file, &dir_entry, nil)
+        if skip_frame {
+          break render_mode
+        }
+      }
+    } else if rl.IsKeyPressed(rl.KeyboardKey.LEFT) ||
+       rl.IsKeyPressed((rl.KeyboardKey.UP)) {
+      log.debug("open prev image")
 
-			if next_image_index == -1 {
-				exit_image_mode()
-				break render_mode
-			} else {
-				selected_index^ = auto_cast next_image_index
-				file := dir_entry.files[next_image_index]
+      // TODO: global
+      selected_file := global_app_config.state.selected_file
+      dir_entry := global_app_config.state.dirs[selected_file.side]
+      selected_index := &global_app_config.state.selected_file.index
 
-				skip_frame := open_dir_or_file(file, &dir_entry, nil)
-				if skip_frame {
-					break render_mode
-				}
-			}
-		} else if rl.IsKeyPressed(rl.KeyboardKey.LEFT) || rl.IsKeyPressed((rl.KeyboardKey.UP)) {
-			log.debug("open prev image")
+      next_image_index := -1
+      files_len := len(dir_entry.files)
 
-			// TODO: global
-			selected_file := global_app_config.state.selected_file
-			dir_entry := global_app_config.state.dirs[selected_file.side]
-			selected_index := &global_app_config.state.selected_file.index
+      for i := int(selected_file.index - 1); files_len > 0 && i >= 0; i -= 1 {
+        file := dir_entry.files[i]
 
-			next_image_index := -1
-			files_len := len(dir_entry.files)
+        if is_image(file) {
+          next_image_index = i
+          break
+        }
+      }
 
-			for i := int(selected_file.index - 1); files_len > 0 && i >= 0; i -= 1 {
-				file := dir_entry.files[i]
+      if next_image_index == -1 {
+        exit_image_mode()
+        break render_mode
+      } else {
+        selected_index^ = auto_cast next_image_index
+        file := dir_entry.files[next_image_index]
 
-				if is_image(file) {
-					next_image_index = i
-					break
-				}
-			}
+        skip_frame := open_dir_or_file(file, &dir_entry, nil)
+        if skip_frame {
+          break render_mode
+        }
+      }
+    }
 
-			if next_image_index == -1 {
-				exit_image_mode()
-				break render_mode
-			} else {
-				selected_index^ = auto_cast next_image_index
-				file := dir_entry.files[next_image_index]
+    render_image(window_width, window_height)
+  } else {
+    left_dir := &global_app_config.state.dirs[.Left]
+    right_dir := &global_app_config.state.dirs[.Right]
 
-				skip_frame := open_dir_or_file(file, &dir_entry, nil)
-				if skip_frame {
-					break render_mode
-				}
-			}
-		}
+    render_panels(window_width, window_height, padding, left_dir, right_dir)
+  }
 
-		render_image(window_width, window_height)
-	} else {
-		left_dir := &global_app_config.state.dirs[.Left]
-		right_dir := &global_app_config.state.dirs[.Right]
+  return
 
-		render_panels(window_width, window_height, padding, left_dir, right_dir)
-	}
+  /* procedures ***************************************************************/
+  render_fps_in_window_title :: proc() {
+    fps := rl.GetFPS()
+    frame_time_ms := rl.GetFrameTime() * 1000
 
-	return
+    window_title := strings.clone_to_cstring(
+      global_app_config.window_title,
+      context.temp_allocator,
+    )
 
-	/* procedures ***************************************************************/
-	render_fps_in_window_title :: proc() {
-		fps := rl.GetFPS()
-		frame_time_ms := rl.GetFrameTime() * 1000
+    fpsText := rl.TextFormat(
+      "%s - FPS: %d - %.2f ms",
+      window_title,
+      fps,
+      frame_time_ms,
+    )
 
-		window_title := strings.clone_to_cstring(
-			global_app_config.window_title,
-			context.temp_allocator,
-		)
+    rl.SetWindowTitle(fpsText)
+  }
 
-		fpsText := rl.TextFormat("%s - FPS: %d - %.2f ms", window_title, fps, frame_time_ms)
+  render_background :: proc() {
+    rl.ClearBackground(global_palette.background)
+  }
 
-		rl.SetWindowTitle(fpsText)
-	}
+  render_image :: proc(window_width, window_height: i32) {
+    image_texture := global_app_config.state.image_texture
+    texture_width := image_texture.width
+    texture_height := image_texture.height
 
-	render_background :: proc() {
-		rl.ClearBackground(global_palette.background)
-	}
+    if !rl.IsTextureValid(image_texture) {
+      log.error("current image_texture is invalid!")
+      os.exit(1)
+    }
 
-	render_image :: proc(window_width, window_height: i32) {
-		image_texture := global_app_config.state.image_texture
-		texture_width := image_texture.width
-		texture_height := image_texture.height
+    scale: f32
+    if (window_height < window_width) {
+      scale = f32(window_height) / f32(texture_height)
+    } else {
+      scale = f32(window_width) / f32(texture_width)
+    }
 
-		if !rl.IsTextureValid(image_texture) {
-			log.error("current image_texture is invalid!")
-			os.exit(1)
-		}
+    texture_x: f32 = 0
+    texture_y: f32 = 0
 
-		scale: f32
-		if (window_height < window_width) {
-			scale = f32(window_height) / f32(texture_height)
-		} else {
-			scale = f32(window_width) / f32(texture_width)
-		}
+    scaled_texture_w := f32(texture_width) * scale
 
-		texture_x: f32 = 0
-		texture_y: f32 = 0
+    if f32(window_width) > scaled_texture_w {
+      texture_x = f32(window_width / 2) - f32(scaled_texture_w / 2)
+    }
 
-		scaled_texture_w := f32(texture_width) * scale
+    scaled_texture_h := f32(texture_height) * scale
 
-		if f32(window_width) > scaled_texture_w {
-			texture_x = f32(window_width / 2) - f32(scaled_texture_w / 2)
-		}
+    if f32(window_height) > scaled_texture_h {
+      texture_y = f32(window_height / 2) - f32(scaled_texture_h / 2)
+    }
 
-		scaled_texture_h := f32(texture_height) * scale
+    rl.DrawTextureEx(
+      image_texture,
+      {texture_x, texture_y},
+      0,
+      scale,
+      {255, 255, 255, 255},
+    )
+  }
 
-		if f32(window_height) > scaled_texture_h {
-			texture_y = f32(window_height / 2) - f32(scaled_texture_h / 2)
-		}
+  render_panels :: proc(
+    window_width, window_height, padding: i32,
+    left_dir, right_dir: ^DirectoryEntry,
+  ) {
+    get_panel_layout :: proc(
+      window_width, window_height, padding: i32,
+    ) -> (
+      PanelRect,
+      PanelRect,
+      PanelRect,
+    ) {
+      available_width := window_width - 2 * padding
+      panel_width := (available_width - max(padding / 2, 1)) / 2
+      divider_width := available_width - 2 * panel_width
+      panel_height := window_height - 2 * padding
 
-		rl.DrawTextureEx(image_texture, {texture_x, texture_y}, 0, scale, {255, 255, 255, 255})
-	}
+      left := PanelRect{padding, padding, panel_width, panel_height}
+      divider := PanelRect {
+        padding + panel_width,
+        padding,
+        divider_width,
+        panel_height,
+      }
+      right := PanelRect {
+        divider.panel_x + divider_width,
+        padding,
+        panel_width,
+        panel_height,
+      }
 
-	render_panels :: proc(
-		window_width, window_height, padding: i32,
-		left_dir, right_dir: ^DirectoryEntry,
-	) {
-		get_panel_layout :: proc(
-			window_width, window_height, padding: i32,
-		) -> (
-			PanelRect,
-			PanelRect,
-			PanelRect,
-		) {
-			available_width := window_width - 2 * padding
-			panel_width := (available_width - max(padding / 2, 1)) / 2
-			divider_width := available_width - 2 * panel_width
-			panel_height := window_height - 2 * padding
+      return left, right, divider
+    }
 
-			left := PanelRect{padding, padding, panel_width, panel_height}
-			divider := PanelRect{padding + panel_width, padding, divider_width, panel_height}
-			right := PanelRect{divider.panel_x + divider_width, padding, panel_width, panel_height}
+    panel_rect_left, panel_rect_right, divider := get_panel_layout(
+      window_width,
+      window_height,
+      padding,
+    )
 
-			return left, right, divider
-		}
+    padding_x := padding
+    padding_y := padding / 2
 
+    // TODO: global
+    font_size := global_app_config.font_size
+    font := global_app_config.font
 
-		panel_rect_left, panel_rect_right, divider := get_panel_layout(
-			window_width,
-			window_height,
-			padding,
-		)
+    if font != nil {
+      render_files(
+        font.?,
+        auto_cast font_size,
+        .Left,
+        left_dir,
+        panel_rect_left,
+        padding_x,
+        padding_y,
+      )
 
-		padding_x := padding
-		padding_y := padding / 2
+      render_files(
+        font.?,
+        auto_cast font_size,
+        .Right,
+        right_dir,
+        panel_rect_right,
+        padding_x,
+        padding_y,
+      )
+    }
 
-		font := global_font
-		font_size := global_app_config.font_size
+    rl.DrawRectangle(
+      divider.panel_x,
+      divider.panel_y,
+      divider.panel_width,
+      divider.panel_height,
+      global_palette.border_color,
+    )
 
-		if font != nil {
-			render_files(
-				font.?,
-				auto_cast font_size,
-				.Left,
-				left_dir,
-				panel_rect_left,
-				padding_x,
-				padding_y,
-			)
+    render_border()
+  }
 
-			render_files(
-				font.?,
-				auto_cast font_size,
-				.Right,
-				right_dir,
-				panel_rect_right,
-				padding_x,
-				padding_y,
-			)
-		}
+  render_border :: proc() {
+    window_width := global_app_config.window_width
+    window_height := global_app_config.window_height
+    padding := global_app_config.padding
 
-		rl.DrawRectangle(
-			divider.panel_x,
-			divider.panel_y,
-			divider.panel_width,
-			divider.panel_height,
-			global_palette.border_color,
-		)
+    border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
+    middle := window_height / 2
+    color := global_palette.border_color
 
-		render_border()
-	}
+    // Bottom half, including the rounded corners.
+    rl.BeginScissorMode(0, middle, window_width, window_height - middle)
+    rl.DrawRectangleRoundedLinesEx(border, 0.06, 16, f32(padding), color)
+    rl.EndScissorMode()
 
-	render_border :: proc() {
-		window_width := global_app_config.window_width
-		window_height := global_app_config.window_height
-		padding := global_app_config.padding
-
-		border := rl.Rectangle{0, 0, f32(window_width), f32(window_height)}
-		middle := window_height / 2
-		color := global_palette.border_color
-
-		// Bottom half, including the rounded corners.
-		rl.BeginScissorMode(0, middle, window_width, window_height - middle)
-		rl.DrawRectangleRoundedLinesEx(border, 0.06, 16, f32(padding), color)
-		rl.EndScissorMode()
-
-		// Straight top and upper sides.
-		rl.DrawRectangle(0, 0, window_width, padding, color)
-		rl.DrawRectangle(0, padding, padding, middle - padding, color)
-		rl.DrawRectangle(window_width - padding, padding, padding, middle - padding, color)
-	}
-	/* **************************************************************************/
+    // Straight top and upper sides.
+    rl.DrawRectangle(0, 0, window_width, padding, color)
+    rl.DrawRectangle(0, padding, padding, middle - padding, color)
+    rl.DrawRectangle(
+      window_width - padding,
+      padding,
+      padding,
+      middle - padding,
+      color,
+    )
+  }
+  /* **************************************************************************/
 }
 
 enter_image_mode :: proc(image: rl.Image) {
-	unload_texture()
+  unload_texture()
 
-	// TODO: global
-	image_texture_ptr := &global_app_config.state.image_texture
-	image_texture_ptr^ = rl.LoadTextureFromImage(image)
+  // TODO: global
+  image_texture_ptr := &global_app_config.state.image_texture
+  image_texture_ptr^ = rl.LoadTextureFromImage(image)
 
-	if rl.IsTextureValid(image_texture_ptr^) {
-		log.debug("texture is valid")
-		// TODO: should be changed on some key
-		rl.SetTextureFilter(image_texture_ptr^, .BILINEAR)
-		global_app_config.state.image_mode = true
-	} else {
-		log.error("texture is invalid")
-	}
+  if rl.IsTextureValid(image_texture_ptr^) {
+    log.debug("texture is valid")
+    // TODO: should be changed on some key
+    rl.SetTextureFilter(image_texture_ptr^, .BILINEAR)
+    global_app_config.state.image_mode = true
+  } else {
+    log.error("texture is invalid")
+  }
 }
 
 exit_image_mode :: proc() {
-	unload_texture()
+  unload_texture()
 
-	global_app_config.state.image_mode = false
-	global_app_config.state.scroll_to_selected_file = true
+  global_app_config.state.image_mode = false
+  global_app_config.state.scroll_to_selected_file = true
 }
