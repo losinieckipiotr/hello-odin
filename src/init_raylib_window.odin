@@ -86,7 +86,12 @@ init_raylib_window :: proc() {
     }
 
     buf: [1024]byte
-    log_len := stbsp.vsnprintf(raw_data(buf[:]), i32(len(buf)), message, args)
+    log_len := stbsp.vsnprintf(
+      raw_data(buf[:]),
+      auto_cast len(buf),
+      message,
+      args,
+    )
 
     log_message := string(buf[:log_len])
     with_prefix := strings.concatenate({"[RAYLIB] ", log_message})
