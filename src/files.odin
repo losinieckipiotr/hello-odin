@@ -110,8 +110,6 @@ load_directory_on_worker :: proc(path: string) -> ([dynamic]FileEntry, bool) {
 		append(&files, new_file)
 	}
 
-	// slice.sort_by(files[:], sort_entries_first_dirs_by_name_asc)
-
 	// add parent dir entry always at the beginning
 	inject_at(&files, 0, {name = strings.clone_from(".."), is_file = false})
 
